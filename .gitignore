@@ -25,3 +25,20 @@ _ide_helper.php
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# Dependencies in all project modules
+**/vendor/
+**/node_modules/
+
+# Laravel generated files
+**/public/build/
+**/public/hot
+**/public/storage
+**/storage/*.key
+**/storage/pail
+
+# Python generated files
+**/__pycache__/
+**/*.py[cod]
+**/.venv/
+**/venv/
