@@ -29,22 +29,52 @@
             position: relative;
             flex: 1 1 60%;
             background-color: #080c17;
-            background-image: url("{{ asset('images/login-bg.png') }}");
+            background-image: url("{{ asset('images/login-bg.jpg') }}");
             background-size: cover;
             background-position: center;
             background-repeat: no-repeat;
+            display: flex;
+            align-items: center;
+            padding: 3rem 3.5rem;
             overflow: hidden;
         }
 
-        .hero-logo {
-            position: absolute;
-            left: 5.5%;
-            top: 34%;
+        .hero-content {
+            position: relative;
             z-index: 2;
+            max-width: 560px;
+        }
+
+        .hero-logo {
+            display: block;
             height: 38px;
             width: auto;
             object-fit: contain;
+            margin-bottom: 1.15rem;
             filter: drop-shadow(0 2px 10px rgba(0, 0, 0, 0.55));
+        }
+
+        .hero-title {
+            font-size: clamp(2rem, 3.2vw, 3.1rem);
+            font-weight: 800;
+            line-height: 1.1;
+            letter-spacing: 0.01em;
+            color: #ffffff;
+            text-transform: uppercase;
+            margin-bottom: 0.85rem;
+            text-shadow: 0 2px 14px rgba(0, 0, 0, 0.65);
+        }
+
+        .hero-title .accent {
+            color: #e02424;
+        }
+
+        .hero-subtitle {
+            max-width: 470px;
+            font-size: 0.95rem;
+            line-height: 1.55;
+            color: #cbd5e1;
+            text-shadow: 0 1px 10px rgba(0, 0, 0, 0.7);
         }
 
         .form-panel {
@@ -255,12 +285,20 @@
 </head>
 <body>
     <div class="login-wrapper">
-        <section class="hero-panel" aria-label="TVS Sparepart Inventory System">
-            <img
-                src="{{ asset('images/tvs-logo.png') }}"
-                alt="TVS Logo"
-                class="hero-logo"
-            >
+        <section class="hero-panel" aria-label="TVS Sparepart System">
+            <div class="hero-content">
+                <img
+                    src="{{ asset('images/tvs-logo.png') }}"
+                    alt="TVS Logo"
+                    class="hero-logo"
+                >
+                <h2 class="hero-title">
+                    TVS SPAREPART <span class="accent">SYSTEM</span>
+                </h2>
+                <p class="hero-subtitle">
+                    Sistem manajemen sparepart untuk monitoring stok, barang masuk, barang keluar, dan laporan operasional
+                </p>
+            </div>
         </section>
 
         <main class="form-panel">
