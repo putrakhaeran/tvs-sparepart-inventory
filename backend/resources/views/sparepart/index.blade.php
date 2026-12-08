@@ -33,13 +33,45 @@
             background: #1d3557;
             color: white;
         }
+
+        .top-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 16px;
+        }
+
+        .logout-button {
+            background: #e02424;
+            color: #ffffff;
+            border: none;
+            border-radius: 6px;
+            padding: 8px 14px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .logout-button:hover {
+            background: #c81e1e;
+        }
     </style>
 </head>
 <body>
 
-    <h1>TVS Sparepart Inventory</h1>
+    <div class="top-bar">
+        <div>
+            <h1>TVS Sparepart Inventory</h1>
+            <p>Sistem Pencatatan Stok Sparepart</p>
+        </div>
 
-    <p>Sistem Pencatatan Stok Sparepart</p>
+        @auth
+            <form method="POST" action="{{ route('logout') }}">
+                @csrf
+                <span style="margin-right: 12px;">{{ auth()->user()->name }}</span>
+                <button type="submit" class="logout-button">Logout</button>
+            </form>
+        @endauth
+    </div>
 
     <h2>Daftar Sparepart</h2>
 
