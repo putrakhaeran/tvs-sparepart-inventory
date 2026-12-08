@@ -1,79 +1,100 @@
 import 'package:flutter/material.dart';
 
-class _SparepartItem {
+class _InboundItem {
   final String code;
-  final String name;
-  final String category;
-  final int stock;
+  final String itemName;
+  final String supplier;
+  final String supplierRequest;
+  final int qtyIn;
+  final String mlValidation;
+  final bool isMlValid;
   final String updatedAt;
-  final String status; // 'Aman' atau 'Minimum'
+  final String status; // 'Diterima', 'Menunggu ML', 'Perlu Revisi'
 
-  const _SparepartItem({
+  const _InboundItem({
     required this.code,
-    required this.name,
-    required this.category,
-    required this.stock,
+    required this.itemName,
+    required this.supplier,
+    required this.supplierRequest,
+    required this.qtyIn,
+    required this.mlValidation,
+    required this.isMlValid,
     required this.updatedAt,
     required this.status,
   });
 }
 
-class DataSparepartPage extends StatefulWidget {
-  const DataSparepartPage({super.key});
+class BarangMasukPage extends StatefulWidget {
+  const BarangMasukPage({super.key});
 
   @override
-  State<DataSparepartPage> createState() => _DataSparepartPageState();
+  State<BarangMasukPage> createState() => _BarangMasukPageState();
 }
 
-class _DataSparepartPageState extends State<DataSparepartPage> {
+class _BarangMasukPageState extends State<BarangMasukPage> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
-  String _statusFilter = 'Terbaru';
-  String _qtyFilter = 'Semua Jumlah';
-  String _sortFilter = 'Semua Status';
+  String _selectedDate = 'Semua Tanggal';
+  String _selectedSupplier = 'Semua Supplier';
+  String _selectedStatus = 'Semua Status';
   int _currentPage = 1;
   static const int _pageSize = 3;
 
-  static const List<_SparepartItem> _items = [
-    _SparepartItem(
+  final List<_InboundItem> _items = [
+    const _InboundItem(
       code: 'KTG-001',
-      name: 'Busi NGK CR7HSA',
-      category: 'Komponen utama\nsistem',
-      stock: 4320,
+      itemName: 'Busi NGK CR7HSA',
+      supplier: 'PT Mitra Jaya Motor',
+      supplierRequest: 'REQ-SUP-091 • Disetujui',
+      qtyIn: 4320,
+      mlValidation: 'Valid (98.4%)',
+      isMlValid: true,
       updatedAt: '15 Juni 2026',
-      status: 'Aman',
+      status: 'Diterima',
     ),
-    _SparepartItem(
+    const _InboundItem(
       code: 'KTG-002',
-      name: 'Kampas Rem Depan',
-      category: 'Komponen\npengereman',
-      stock: 1460,
+      itemName: 'Kampas Rem Depan',
+      supplier: 'CV Prima Sparepart',
+      supplierRequest: 'REQ-SUP-092 • Dikirim',
+      qtyIn: 1460,
+      mlValidation: 'Anomali Qty (-12%)',
+      isMlValid: false,
       updatedAt: '15 Juni 2026',
-      status: 'Minimum',
+      status: 'Menunggu ML',
     ),
-    _SparepartItem(
+    const _InboundItem(
       code: 'KTG-003',
-      name: 'Aki Motor 12V',
-      category: 'Komponen listrik',
-      stock: 2180,
+      itemName: 'Aki Motor 12V',
+      supplier: 'PT Sinar Elektrik',
+      supplierRequest: 'REQ-SUP-093 • Selesai',
+      qtyIn: 2180,
+      mlValidation: 'Valid (96.1%)',
+      isMlValid: true,
       updatedAt: '14 Juni 2026',
-      status: 'Aman',
+      status: 'Diterima',
     ),
-    _SparepartItem(
+    const _InboundItem(
       code: 'KTG-004',
-      name: 'Rantai Motor 428',
-      category: 'Rantai, gear,\nkopling',
-      stock: 1240,
+      itemName: 'Rantai Motor 428',
+      supplier: 'PT Mitra Jaya Motor',
+      supplierRequest: 'REQ-SUP-094 • Menunggu',
+      qtyIn: 1240,
+      mlValidation: 'Perlu Review ML',
+      isMlValid: false,
       updatedAt: '14 Juni 2026',
-      status: 'Minimum',
+      status: 'Menunggu ML',
     ),
-    _SparepartItem(
+    const _InboundItem(
       code: 'KTG-005',
-      name: 'Filter Udara Beat',
-      category: 'Filter udara',
-      stock: 850,
+      itemName: 'Filter Udara Beat',
+      supplier: 'CV Prima Sparepart',
+      supplierRequest: 'REQ-SUP-095 • Disetujui',
+      qtyIn: 850,
+      mlValidation: 'Valid (99.0%)',
+      isMlValid: true,
       updatedAt: '13 Juni 2026',
-      status: 'Aman',
+      status: 'Diterima',
     ),
   ];
 
@@ -93,35 +114,38 @@ class _DataSparepartPageState extends State<DataSparepartPage> {
     return buffer.toString();
   }
 
-  List<_SparepartItem> get _filteredItems {
+  List<_InboundItem> get _filteredItems {
     final q = _searchQuery.trim().toLowerCase();
-    final list = _items.where((item) {
+    return _items.where((item) {
       final matchQuery = q.isEmpty ||
           item.code.toLowerCase().contains(q) ||
-          item.name.toLowerCase().contains(q) ||
-          item.category.toLowerCase().contains(q);
+          item.itemName.toLowerCase().contains(q) ||
+          item.supplier.toLowerCase().contains(q) ||
+          item.supplierRequest.toLowerCase().contains(q) ||
+          item.mlValidation.toLowerCase().contains(q);
 
-      final matchQty = _qtyFilter == 'Semua Jumlah' ||
-          (_qtyFilter == '> 1000' && item.stock > 1000) ||
-          (_qtyFilter == '< 1000' && item.stock < 1000);
+      final matchDate =
+          _selectedDate == 'Semua Tanggal' || item.updatedAt == _selectedDate;
+
+      final matchSupplier = _selectedSupplier == 'Semua Supplier' ||
+          item.supplier == _selectedSupplier;
 
       final matchStatus =
-          _sortFilter == 'Semua Status' || item.status == _sortFilter;
+          _selectedStatus == 'Semua Status' || item.status == _selectedStatus;
 
-      return matchQuery && matchQty && matchStatus;
+      return matchQuery && matchDate && matchSupplier && matchStatus;
     }).toList();
-
-    if (_statusFilter == 'Lama') {
-      return list.reversed.toList();
-    }
-    return list;
   }
 
   void _onDrawerTap(String menu) {
     Navigator.pop(context);
-    if (menu == 'Data Sparepart') return;
+    if (menu == 'Barang Masuk') return;
     if (menu == 'Dashboard') {
       Navigator.pushReplacementNamed(context, '/dashboard');
+      return;
+    }
+    if (menu == 'Data Sparepart') {
+      Navigator.pushReplacementNamed(context, '/sparepart');
       return;
     }
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
@@ -137,7 +161,36 @@ class _DataSparepartPageState extends State<DataSparepartPage> {
     );
   }
 
-  void _showItemDialog(String action, _SparepartItem item) {
+  void _runMlValidation(int index) {
+    final current = _items[index];
+    setState(() {
+      _items[index] = _InboundItem(
+        code: current.code,
+        itemName: current.itemName,
+        supplier: current.supplier,
+        supplierRequest: current.supplierRequest,
+        qtyIn: current.qtyIn,
+        mlValidation: 'Valid (97.8%)',
+        isMlValid: true,
+        updatedAt: current.updatedAt,
+        status: 'Diterima',
+      );
+    });
+
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: const Color(0xFF101826),
+        content: Text(
+          'Validasi ML selesai untuk ${current.code} (${current.itemName}).',
+          style: const TextStyle(color: Colors.white),
+        ),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  void _showDetailDialog(_InboundItem item) {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -147,7 +200,7 @@ class _DataSparepartPageState extends State<DataSparepartPage> {
           side: const BorderSide(color: Color(0xFF1E293B)),
         ),
         title: Text(
-          '$action • ${item.code}',
+          'Detail Barang Masuk • ${item.code}',
           style: const TextStyle(color: Colors.white, fontSize: 16),
         ),
         content: Column(
@@ -155,23 +208,31 @@ class _DataSparepartPageState extends State<DataSparepartPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              item.name,
+              item.itemName,
               style: const TextStyle(
                 color: Colors.white,
                 fontWeight: FontWeight.bold,
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             Text(
-              'Kategori: ${item.category.replaceAll('\n', ' ')}',
+              'Supplier: ${item.supplier}',
               style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
             ),
             Text(
-              'Stok saat ini: ${_formatNumber(item.stock)}',
+              'Permintaan Supplier: ${item.supplierRequest}',
               style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
             ),
             Text(
-              'Update terakhir: ${item.updatedAt}',
+              'Jumlah Masuk: ${_formatNumber(item.qtyIn)}',
+              style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+            ),
+            Text(
+              'Validasi ML: ${item.mlValidation}',
+              style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+            ),
+            Text(
+              'Update: ${item.updatedAt} • Status: ${item.status}',
               style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
             ),
           ],
@@ -258,7 +319,7 @@ class _DataSparepartPageState extends State<DataSparepartPage> {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
                       backgroundColor: Color(0xFF101826),
-                      content: Text('4 notifikasi stok terbaru'),
+                      content: Text('4 notifikasi transaksi masuk'),
                     ),
                   );
                 },
@@ -309,7 +370,7 @@ class _DataSparepartPageState extends State<DataSparepartPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Data Sparepart',
+                  'Barang Masuk',
                   style: TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.bold,
@@ -318,7 +379,7 @@ class _DataSparepartPageState extends State<DataSparepartPage> {
                 ),
                 const SizedBox(height: 4),
                 const Text(
-                  'Kelola seluruh data barang pada sparepart TVS Motor',
+                  'Catat dan kelola sparepart motor TVS yang masuk dari supplier ke gudang secara terstruktur dan real-time.',
                   style: TextStyle(
                     fontSize: 12,
                     color: Color(0xFF94A3B8),
@@ -326,15 +387,15 @@ class _DataSparepartPageState extends State<DataSparepartPage> {
                 ),
                 const SizedBox(height: 20),
 
-                // 3 Summary Cards
+                // 4 Summary Cards
                 _buildSummarySection(constraints.maxWidth),
                 const SizedBox(height: 20),
 
-                // Search & Filter Panel
+                // Search & Filter Bar
                 _buildFilterPanel(constraints.maxWidth),
                 const SizedBox(height: 16),
 
-                // Data Table & Pagination Card
+                // Table with Permintaan Supplier & ML (Validate) columns
                 _buildTableCard(
                   filtered: filtered,
                   pagedItems: pagedItems,
@@ -367,13 +428,13 @@ class _DataSparepartPageState extends State<DataSparepartPage> {
             _drawerItem(
               icon: Icons.inventory_2_outlined,
               title: 'Data Sparepart',
-              isSelected: true,
+              isSelected: false,
             ),
             _drawerSection('PERMINTAAN', topPadding: 18),
             _drawerItem(
               icon: Icons.move_to_inbox_outlined,
               title: 'Barang Masuk',
-              isSelected: false,
+              isSelected: true,
             ),
             _drawerItem(
               icon: Icons.shopping_cart_outlined,
@@ -492,42 +553,71 @@ class _DataSparepartPageState extends State<DataSparepartPage> {
   }
 
   Widget _buildSummarySection(double totalWidth) {
-    final isWide = totalWidth >= 900;
     final cards = [
       _buildSummaryCard(
-        title: 'Total Sparepart',
-        value: '10.050',
-        badgeText: '+4.2%',
-        badgeColor: const Color(0xFF10B981),
-        icon: Icons.shopping_bag_outlined,
-        iconColor: const Color(0xFFEF4444),
-        isBgWatermark: true,
+        title: 'Barang Masuk Hari Ini',
+        value: '0',
+        valueColor: const Color(0xFF3B82F6),
+        icon: Icons.apps_rounded,
+        iconColor: const Color(0xFF3B82F6),
       ),
       _buildSummaryCard(
-        title: 'Stok Aman',
-        value: '3',
+        title: 'Transaksi Masuk',
+        value: '0',
+        valueColor: const Color(0xFF10B981),
         icon: Icons.check_circle_outline,
         iconColor: const Color(0xFF10B981),
       ),
       _buildSummaryCard(
-        title: 'Stok Minimum',
-        value: '2',
+        title: 'Supplier Terlibat',
+        value: '0',
+        valueColor: const Color(0xFFF59E0B),
+        icon: Icons.warning_amber_rounded,
+        iconColor: const Color(0xFFF59E0B),
+      ),
+      _buildSummaryCard(
+        title: 'Menunggu Validasi',
+        value: '0',
         valueColor: const Color(0xFFEF4444),
-        badgeText: 'Kritis',
+        badgeText: 'Alert',
         badgeColor: const Color(0xFFEF4444),
         icon: Icons.warning_amber_rounded,
         iconColor: const Color(0xFFEF4444),
       ),
     ];
 
-    if (isWide) {
+    if (totalWidth >= 1050) {
       return Row(
         children: [
           Expanded(child: cards[0]),
-          const SizedBox(width: 16),
+          const SizedBox(width: 14),
           Expanded(child: cards[1]),
-          const SizedBox(width: 16),
+          const SizedBox(width: 14),
           Expanded(child: cards[2]),
+          const SizedBox(width: 14),
+          Expanded(child: cards[3]),
+        ],
+      );
+    }
+
+    if (totalWidth >= 600) {
+      return Column(
+        children: [
+          Row(
+            children: [
+              Expanded(child: cards[0]),
+              const SizedBox(width: 12),
+              Expanded(child: cards[1]),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(child: cards[2]),
+              const SizedBox(width: 12),
+              Expanded(child: cards[3]),
+            ],
+          ),
         ],
       );
     }
@@ -539,6 +629,8 @@ class _DataSparepartPageState extends State<DataSparepartPage> {
         cards[1],
         const SizedBox(height: 12),
         cards[2],
+        const SizedBox(height: 12),
+        cards[3],
       ],
     );
   }
@@ -546,12 +638,11 @@ class _DataSparepartPageState extends State<DataSparepartPage> {
   Widget _buildSummaryCard({
     required String title,
     required String value,
-    Color valueColor = Colors.white,
+    required Color valueColor,
+    required IconData icon,
+    required Color iconColor,
     String? badgeText,
     Color? badgeColor,
-    required IconData icon,
-    Color iconColor = Colors.white,
-    bool isBgWatermark = false,
   }) {
     return Container(
       padding: const EdgeInsets.all(16),
@@ -560,74 +651,60 @@ class _DataSparepartPageState extends State<DataSparepartPage> {
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: const Color(0xFF1E293B)),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF0C1322),
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: const Color(0xFF1E293B)),
-                    ),
-                    child: Icon(icon, size: 16, color: iconColor),
-                  ),
-                  if (badgeText != null) ...[
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: badgeColor!.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        badgeText,
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: badgeColor,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              const SizedBox(height: 16),
-              Text(
-                title,
-                style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                value,
-                style: TextStyle(
-                  fontSize: 26,
-                  fontWeight: FontWeight.bold,
-                  color: valueColor,
+              Container(
+                padding: const EdgeInsets.all(7),
+                decoration: BoxDecoration(
+                  color: iconColor.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(7),
                 ),
+                child: Icon(icon, size: 17, color: iconColor),
               ),
+              if (badgeText != null && badgeColor != null)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: badgeColor.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(5),
+                  ),
+                  child: Text(
+                    badgeText,
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                      color: badgeColor,
+                    ),
+                  ),
+                ),
             ],
           ),
-          if (isBgWatermark)
-            const Opacity(
-              opacity: 0.05,
-              child: Icon(Icons.assignment_outlined,
-                  size: 64, color: Colors.white),
+          const SizedBox(height: 16),
+          Text(
+            title,
+            style: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.bold,
+              color: valueColor,
             ),
+          ),
         ],
       ),
     );
   }
 
   Widget _buildFilterPanel(double totalWidth) {
-    final isWide = totalWidth >= 900;
+    final isWide = totalWidth >= 950;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -649,42 +726,56 @@ class _DataSparepartPageState extends State<DataSparepartPage> {
                 Expanded(
                   flex: 1,
                   child: _buildFilterGroup(
+                    label: 'TANGGAL',
+                    child: _buildDropdown(
+                      value: _selectedDate,
+                      items: const [
+                        'Semua Tanggal',
+                        '15 Juni 2026',
+                        '14 Juni 2026',
+                        '13 Juni 2026',
+                      ],
+                      onChanged: (v) => setState(() {
+                        _selectedDate = v!;
+                        _currentPage = 1;
+                      }),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  flex: 1,
+                  child: _buildFilterGroup(
+                    label: 'SUPPLIER',
+                    child: _buildDropdown(
+                      value: _selectedSupplier,
+                      items: const [
+                        'Semua Supplier',
+                        'PT Mitra Jaya Motor',
+                        'CV Prima Sparepart',
+                        'PT Sinar Elektrik',
+                      ],
+                      onChanged: (v) => setState(() {
+                        _selectedSupplier = v!;
+                        _currentPage = 1;
+                      }),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  flex: 1,
+                  child: _buildFilterGroup(
                     label: 'STATUS',
                     child: _buildDropdown(
-                      value: _statusFilter,
-                      items: const ['Terbaru', 'Lama'],
+                      value: _selectedStatus,
+                      items: const [
+                        'Semua Status',
+                        'Diterima',
+                        'Menunggu ML',
+                      ],
                       onChanged: (v) => setState(() {
-                        _statusFilter = v!;
-                        _currentPage = 1;
-                      }),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  flex: 1,
-                  child: _buildFilterGroup(
-                    label: 'JUMLAH BARANG',
-                    child: _buildDropdown(
-                      value: _qtyFilter,
-                      items: const ['Semua Jumlah', '> 1000', '< 1000'],
-                      onChanged: (v) => setState(() {
-                        _qtyFilter = v!;
-                        _currentPage = 1;
-                      }),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  flex: 1,
-                  child: _buildFilterGroup(
-                    label: 'URUTKAN',
-                    child: _buildDropdown(
-                      value: _sortFilter,
-                      items: const ['Semua Status', 'Aman', 'Minimum'],
-                      onChanged: (v) => setState(() {
-                        _sortFilter = v!;
+                        _selectedStatus = v!;
                         _currentPage = 1;
                       }),
                     ),
@@ -700,40 +791,54 @@ class _DataSparepartPageState extends State<DataSparepartPage> {
                   children: [
                     Expanded(
                       child: _buildFilterGroup(
+                        label: 'TANGGAL',
+                        child: _buildDropdown(
+                          value: _selectedDate,
+                          items: const [
+                            'Semua Tanggal',
+                            '15 Juni 2026',
+                            '14 Juni 2026',
+                            '13 Juni 2026',
+                          ],
+                          onChanged: (v) => setState(() {
+                            _selectedDate = v!;
+                            _currentPage = 1;
+                          }),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _buildFilterGroup(
+                        label: 'SUPPLIER',
+                        child: _buildDropdown(
+                          value: _selectedSupplier,
+                          items: const [
+                            'Semua Supplier',
+                            'PT Mitra Jaya Motor',
+                            'CV Prima Sparepart',
+                            'PT Sinar Elektrik',
+                          ],
+                          onChanged: (v) => setState(() {
+                            _selectedSupplier = v!;
+                            _currentPage = 1;
+                          }),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _buildFilterGroup(
                         label: 'STATUS',
                         child: _buildDropdown(
-                          value: _statusFilter,
-                          items: const ['Terbaru', 'Lama'],
+                          value: _selectedStatus,
+                          items: const [
+                            'Semua Status',
+                            'Diterima',
+                            'Menunggu ML',
+                          ],
                           onChanged: (v) => setState(() {
-                            _statusFilter = v!;
-                            _currentPage = 1;
-                          }),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _buildFilterGroup(
-                        label: 'JUMLAH BARANG',
-                        child: _buildDropdown(
-                          value: _qtyFilter,
-                          items: const ['Semua Jumlah', '> 1000', '< 1000'],
-                          onChanged: (v) => setState(() {
-                            _qtyFilter = v!;
-                            _currentPage = 1;
-                          }),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _buildFilterGroup(
-                        label: 'URUTKAN',
-                        child: _buildDropdown(
-                          value: _sortFilter,
-                          items: const ['Semua Status', 'Aman', 'Minimum'],
-                          onChanged: (v) => setState(() {
-                            _sortFilter = v!;
+                            _selectedStatus = v!;
                             _currentPage = 1;
                           }),
                         ),
@@ -755,7 +860,7 @@ class _DataSparepartPageState extends State<DataSparepartPage> {
       }),
       style: const TextStyle(fontSize: 13, color: Colors.white),
       decoration: InputDecoration(
-        hintText: 'Cari kode barang, nama barang, atau kategori...',
+        hintText: 'Cari kode transaksi, nama sparepart, atau supplier...',
         hintStyle: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
         prefixIcon: const Icon(Icons.search, size: 18, color: Color(0xFF64748B)),
         filled: true,
@@ -774,8 +879,8 @@ class _DataSparepartPageState extends State<DataSparepartPage> {
   }
 
   Widget _buildTableCard({
-    required List<_SparepartItem> filtered,
-    required List<_SparepartItem> pagedItems,
+    required List<_InboundItem> filtered,
+    required List<_InboundItem> pagedItems,
     required int safePage,
     required int totalPages,
     required int startIdx,
@@ -794,16 +899,18 @@ class _DataSparepartPageState extends State<DataSparepartPage> {
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: SizedBox(
-              width: 1000,
+              width: 1220,
               child: Table(
                 columnWidths: const {
-                  0: FlexColumnWidth(1.2),
-                  1: FlexColumnWidth(2.0),
-                  2: FlexColumnWidth(2.2),
-                  3: FlexColumnWidth(1.2),
-                  4: FlexColumnWidth(1.6),
-                  5: FlexColumnWidth(1.2),
-                  6: FlexColumnWidth(1.4),
+                  0: FlexColumnWidth(1.0), // Kode
+                  1: FlexColumnWidth(1.7), // Nama Barang
+                  2: FlexColumnWidth(1.6), // Supplier
+                  3: FlexColumnWidth(1.9), // Permintaan Supplier
+                  4: FlexColumnWidth(1.1), // Stok Masuk
+                  5: FlexColumnWidth(1.7), // ML (Validate)
+                  6: FlexColumnWidth(1.2), // Update
+                  7: FlexColumnWidth(1.1), // Status
+                  8: FlexColumnWidth(1.3), // Aksi
                 },
                 children: [
                   TableRow(
@@ -816,8 +923,10 @@ class _DataSparepartPageState extends State<DataSparepartPage> {
                     children: [
                       _tableHeaderCell('KODE'),
                       _tableHeaderCell('NAMA BARANG'),
-                      _tableHeaderCell('KATEGORI'),
+                      _tableHeaderCell('SUPPLIER'),
+                      _tableHeaderCell('PERMINTAAN SUPPLIER'),
                       _tableHeaderCell('STOK'),
+                      _tableHeaderCell('ML (VALIDATE)'),
                       _tableHeaderCell('UPDATE'),
                       _tableHeaderCell('STATUS'),
                       _tableHeaderCell('AKSI', alignment: Alignment.center),
@@ -826,12 +935,12 @@ class _DataSparepartPageState extends State<DataSparepartPage> {
                   if (pagedItems.isEmpty)
                     TableRow(
                       children: List.generate(
-                        7,
+                        9,
                         (i) => Padding(
                           padding: const EdgeInsets.all(20),
                           child: i == 1
                               ? const Text(
-                                  'Data sparepart tidak ditemukan.',
+                                  'Data barang masuk tidak ditemukan.',
                                   style: TextStyle(color: Color(0xFF94A3B8)),
                                 )
                               : const SizedBox.shrink(),
@@ -839,19 +948,24 @@ class _DataSparepartPageState extends State<DataSparepartPage> {
                       ),
                     )
                   else
-                    ...pagedItems.map((item) {
-                      final isMin = item.status == 'Minimum';
+                    ...List.generate(pagedItems.length, (idx) {
+                      final item = pagedItems[idx];
+                      final actualIndex = _items.indexOf(item);
+                      final isAccepted = item.status == 'Diterima';
+
                       return TableRow(
                         decoration: const BoxDecoration(
                           border: Border(
                             bottom: BorderSide(
-                                color: Color(0xFF1E293B), width: 0.5),
+                              color: Color(0xFF1E293B),
+                              width: 0.5,
+                            ),
                           ),
                         ),
                         children: [
                           Padding(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 14),
+                                horizontal: 14, vertical: 14),
                             child: Text(
                               item.code,
                               style: const TextStyle(
@@ -863,9 +977,9 @@ class _DataSparepartPageState extends State<DataSparepartPage> {
                           ),
                           Padding(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 14),
+                                horizontal: 14, vertical: 14),
                             child: Text(
-                              item.name,
+                              item.itemName,
                               style: const TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.bold,
@@ -875,9 +989,9 @@ class _DataSparepartPageState extends State<DataSparepartPage> {
                           ),
                           Padding(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 14),
+                                horizontal: 14, vertical: 14),
                             child: Text(
-                              item.category,
+                              item.supplier,
                               style: const TextStyle(
                                 fontSize: 12,
                                 color: Color(0xFF94A3B8),
@@ -886,9 +1000,30 @@ class _DataSparepartPageState extends State<DataSparepartPage> {
                           ),
                           Padding(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 14),
+                                horizontal: 14, vertical: 14),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF0C1322),
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(
+                                    color: const Color(0xFF1E293B)),
+                              ),
+                              child: Text(
+                                item.supplierRequest,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: Color(0xFFE2E8F0),
+                                ),
+                              ),
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 14),
                             child: Text(
-                              _formatNumber(item.stock),
+                              _formatNumber(item.qtyIn),
                               style: const TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.bold,
@@ -898,7 +1033,36 @@ class _DataSparepartPageState extends State<DataSparepartPage> {
                           ),
                           Padding(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 14),
+                                horizontal: 14, vertical: 14),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 9, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: item.isMlValid
+                                      ? const Color(0xFF3B82F6)
+                                          .withValues(alpha: 0.16)
+                                      : const Color(0xFFF59E0B)
+                                          .withValues(alpha: 0.16),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  item.mlValidation,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: item.isMlValid
+                                        ? const Color(0xFF60A5FA)
+                                        : const Color(0xFFFBBF24),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 14),
                             child: Text(
                               item.updatedAt,
                               style: const TextStyle(
@@ -909,17 +1073,17 @@ class _DataSparepartPageState extends State<DataSparepartPage> {
                           ),
                           Padding(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 14),
+                                horizontal: 14, vertical: 14),
                             child: Align(
                               alignment: Alignment.centerLeft,
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
                                     horizontal: 10, vertical: 4),
                                 decoration: BoxDecoration(
-                                  color: isMin
-                                      ? const Color(0xFFEF4444)
+                                  color: isAccepted
+                                      ? const Color(0xFF10B981)
                                           .withValues(alpha: 0.2)
-                                      : const Color(0xFF10B981)
+                                      : const Color(0xFFEF4444)
                                           .withValues(alpha: 0.2),
                                   borderRadius: BorderRadius.circular(12),
                                 ),
@@ -928,9 +1092,9 @@ class _DataSparepartPageState extends State<DataSparepartPage> {
                                   style: TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w600,
-                                    color: isMin
-                                        ? const Color(0xFFEF4444)
-                                        : const Color(0xFF10B981),
+                                    color: isAccepted
+                                        ? const Color(0xFF10B981)
+                                        : const Color(0xFFEF4444),
                                   ),
                                 ),
                               ),
@@ -944,20 +1108,21 @@ class _DataSparepartPageState extends State<DataSparepartPage> {
                               children: [
                                 _tableActionButton(
                                   Icons.help_outline,
-                                  onTap: () => _showItemDialog('Detail', item),
+                                  onTap: () => _showDetailDialog(item),
                                 ),
                                 const SizedBox(width: 6),
                                 _tableActionButton(
-                                  Icons.calendar_today_outlined,
-                                  onTap: () =>
-                                      _showItemDialog('Riwayat Stok', item),
+                                  Icons.verified_outlined,
+                                  color: const Color(0xFF10B981),
+                                  onTap: actualIndex == -1
+                                      ? () {}
+                                      : () => _runMlValidation(actualIndex),
                                 ),
                                 const SizedBox(width: 6),
                                 _tableActionButton(
                                   Icons.logout_outlined,
                                   color: const Color(0xFFEF4444),
-                                  onTap: () =>
-                                      _showItemDialog('Keluar / Mutasi', item),
+                                  onTap: () => _showDetailDialog(item),
                                 ),
                               ],
                             ),
@@ -978,7 +1143,7 @@ class _DataSparepartPageState extends State<DataSparepartPage> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  'Menampilkan $fromItem–$toItem dari ${filtered.length} data sparepart',
+                  'Menampilkan $fromItem–$toItem dari ${filtered.length} transaksi masuk',
                   style: const TextStyle(
                     fontSize: 12,
                     color: Color(0xFF64748B),
@@ -1072,7 +1237,7 @@ class _DataSparepartPageState extends State<DataSparepartPage> {
   Widget _tableHeaderCell(String text,
       {Alignment alignment = Alignment.centerLeft}) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       alignment: alignment,
       child: Text(
         text,
