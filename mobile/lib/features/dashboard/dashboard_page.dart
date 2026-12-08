@@ -1,0 +1,427 @@
+import 'package:flutter/material.dart';
+import 'widgets/stat_card.dart';
+
+class _MetricItem {
+  final String label;
+  final String value;
+  final String subtitle;
+  final IconData icon;
+  final Color badgeColor;
+
+  const _MetricItem({
+    required this.label,
+    required this.value,
+    required this.subtitle,
+    required this.icon,
+    required this.badgeColor,
+  });
+}
+
+class DashboardPage extends StatefulWidget {
+  const DashboardPage({super.key});
+
+  @override
+  State<DashboardPage> createState() => _DashboardPageState();
+}
+
+class _DashboardPageState extends State<DashboardPage> {
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
+
+  static const List<_MetricItem> _metrics = [
+    _MetricItem(
+      label: 'BARANG MASUK',
+      value: '30',
+      subtitle: 'Total transaksi',
+      icon: Icons.inventory_2_outlined,
+      badgeColor: Color(0xFF10B981),
+    ),
+    _MetricItem(
+      label: 'BARANG KELUAR',
+      value: '20',
+      subtitle: 'Total transaksi',
+      icon: Icons.shopping_cart_outlined,
+      badgeColor: Color(0xFF3B82F6),
+    ),
+    _MetricItem(
+      label: 'DISTRIBUSI AKTIF',
+      value: '5',
+      subtitle: 'Sedang berjalan',
+      icon: Icons.local_shipping_outlined,
+      badgeColor: Color(0xFFF59E0B),
+    ),
+    _MetricItem(
+      label: 'STOK KRITIS',
+      value: '3',
+      subtitle: 'Perlu restock',
+      icon: Icons.warning_amber_rounded,
+      badgeColor: Color(0xFFEF4444),
+    ),
+    _MetricItem(
+      label: 'CABANG AKTIF',
+      value: '7',
+      subtitle: 'Jaringan dealer',
+      icon: Icons.apartment_outlined,
+      badgeColor: Color(0xFFF43F5E),
+    ),
+    _MetricItem(
+      label: 'TOTAL STOK',
+      value: '10.050',
+      subtitle: 'Semua sparepart',
+      icon: Icons.all_inbox_outlined,
+      badgeColor: Color(0xFFEF4444),
+    ),
+  ];
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final filteredMetrics = _metrics.where((item) {
+      final q = _searchQuery.trim().toLowerCase();
+      if (q.isEmpty) return true;
+      return item.label.toLowerCase().contains(q) ||
+          item.subtitle.toLowerCase().contains(q) ||
+          item.value.toLowerCase().contains(q);
+    }).toList();
+
+    return Scaffold(
+      backgroundColor: const Color(0xFF090E1A),
+      drawer: _buildNavigationDrawer(),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF0C1322),
+        foregroundColor: Colors.white,
+        elevation: 0,
+        titleSpacing: 4,
+        title: Row(
+          children: [
+            Container(
+              width: 30,
+              height: 30,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: const Color(0xFFEF4444),
+                borderRadius: BorderRadius.circular(7),
+              ),
+              child: const Text(
+                'PS',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'SPAREPART ENTERPRISE',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 0.5,
+                  ),
+                ),
+                Text(
+                  'DEALER MANAGEMENT',
+                  style: TextStyle(
+                    fontSize: 9,
+                    letterSpacing: 0.7,
+                    color: Color(0xFF64748B),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+        actions: [
+          Stack(
+            alignment: Alignment.center,
+            children: [
+              IconButton(
+                icon: const Icon(Icons.notifications_none_rounded),
+                onPressed: () {},
+              ),
+              Positioned(
+                top: 10,
+                right: 10,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEF4444),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Text(
+                    '4',
+                    style: TextStyle(
+                      fontSize: 9,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: CircleAvatar(
+              radius: 15,
+              backgroundColor: const Color(0xFFEF4444),
+              child: const Text(
+                'S',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: _searchController,
+              onChanged: (value) => setState(() => _searchQuery = value),
+              style: const TextStyle(fontSize: 13, color: Colors.white),
+              decoration: InputDecoration(
+                hintText: 'Cari sparepart, distribusi, cabang...',
+                hintStyle: const TextStyle(
+                  fontSize: 13,
+                  color: Color(0xFF64748B),
+                ),
+                prefixIcon: const Icon(
+                  Icons.search,
+                  size: 18,
+                  color: Color(0xFF64748B),
+                ),
+                suffixIcon: _searchQuery.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(
+                          Icons.close,
+                          size: 16,
+                          color: Color(0xFF94A3B8),
+                        ),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _searchQuery = '');
+                        },
+                      )
+                    : null,
+                filled: true,
+                fillColor: const Color(0xFF101826),
+                contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: const BorderSide(color: Color(0xFF1E293B)),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: const BorderSide(color: Color(0xFFEF4444)),
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
+            const Text(
+              'Dashboard Operasional',
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+              ),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Monitoring realtime jaringan dealer ProSpare Indonesia',
+              style: TextStyle(
+                fontSize: 12,
+                color: Color(0xFF94A3B8),
+              ),
+            ),
+            const SizedBox(height: 18),
+            if (filteredMetrics.isEmpty)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF101826),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFF1E293B)),
+                ),
+                child: const Text(
+                  'Data metrik tidak ditemukan.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Color(0xFF94A3B8)),
+                ),
+              )
+            else
+              ...List.generate(filteredMetrics.length, (index) {
+                final item = filteredMetrics[index];
+                return Padding(
+                  padding: EdgeInsets.only(
+                    bottom: index == filteredMetrics.length - 1 ? 0 : 12,
+                  ),
+                  child: StatCard(
+                    label: item.label,
+                    value: item.value,
+                    subtitle: item.subtitle,
+                    icon: item.icon,
+                    badgeColor: item.badgeColor,
+                  ),
+                );
+              }),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNavigationDrawer() {
+    return Drawer(
+      backgroundColor: const Color(0xFF0C1322),
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 16, 16, 12),
+              child: Text(
+                'OVERVIEW',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 1,
+                  color: Color(0xFF64748B),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEF4444),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const ListTile(
+                  dense: true,
+                  leading: Icon(Icons.grid_view_rounded, color: Colors.white, size: 18),
+                  title: Text(
+                    'Dashboard',
+                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ),
+            ),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 18, 16, 8),
+              child: Text(
+                'INVENTORY',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 1,
+                  color: Color(0xFF64748B),
+                ),
+              ),
+            ),
+            _drawerItem(Icons.inventory_2_outlined, 'Data Barang'),
+            _drawerItem(Icons.label_outline, 'Kategori Barang'),
+            _drawerItem(Icons.local_shipping_outlined, 'Supplier'),
+            _drawerItem(Icons.show_chart, 'Monitoring Stok'),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 18, 16, 8),
+              child: Text(
+                'TRANSAKSI',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 1,
+                  color: Color(0xFF64748B),
+                ),
+              ),
+            ),
+            _drawerItem(Icons.move_to_inbox_outlined, 'Barang Masuk'),
+            _drawerItem(Icons.shopping_cart_outlined, 'Barang Keluar'),
+            _drawerItem(Icons.alt_route, 'Distribusi Cabang'),
+            _drawerItem(Icons.apartment_outlined, 'Cabang Dealer'),
+            const Spacer(),
+            const Divider(color: Color(0xFF1E293B), height: 1),
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 16,
+                    backgroundColor: const Color(0xFF1E293B),
+                    child: const Text(
+                      'SA',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  const Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Super Admin',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
+                        ),
+                      ),
+                      Text(
+                        'Administrator',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: Color(0xFF64748B),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            ListTile(
+              dense: true,
+              leading: const Icon(Icons.logout, color: Color(0xFFEF4444), size: 18),
+              title: const Text(
+                'Logout',
+                style: TextStyle(color: Color(0xFFEF4444), fontSize: 13),
+              ),
+              onTap: () => Navigator.pop(context),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _drawerItem(IconData icon, String title) {
+    return ListTile(
+      dense: true,
+      leading: Icon(icon, color: const Color(0xFF94A3B8), size: 18),
+      title: Text(
+        title,
+        style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 13),
+      ),
+      onTap: () => Navigator.pop(context),
+    );
+  }
+}
