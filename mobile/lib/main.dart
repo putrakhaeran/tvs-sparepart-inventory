@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'login_page.dart';
 import 'features/dashboard/dashboard_page.dart';
-import 'features/barang_masuk/barang_masuk_page.dart';
+import 'features/barang_keluar/barang_keluar_page.dart';
 
 void main() {
   runApp(const MyApp());
@@ -26,11 +26,11 @@ class MyApp extends StatelessWidget {
         ),
         useMaterial3: true,
       ),
-      initialRoute: '/barang-masuk',
+      initialRoute: '/barang-keluar',
       routes: {
         '/login': (context) => const LoginPage(),
         '/dashboard': (context) => const DashboardPage(),
-        '/barang-masuk': (context) => const BarangMasukPage(),
+        '/barang-keluar': (context) => const BarangKeluarPage(),
       },
     );
   }
