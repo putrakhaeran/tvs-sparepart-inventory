@@ -27,46 +27,47 @@ class DashboardPage extends StatefulWidget {
 class _DashboardPageState extends State<DashboardPage> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
+  String _activeMenu = 'Dashboard';
 
   static const List<_MetricItem> _metrics = [
     _MetricItem(
       label: 'BARANG MASUK',
-      value: '30',
+      value: '0',
       subtitle: 'Total transaksi',
       icon: Icons.inventory_2_outlined,
       badgeColor: Color(0xFF10B981),
     ),
     _MetricItem(
       label: 'BARANG KELUAR',
-      value: '20',
+      value: '0',
       subtitle: 'Total transaksi',
       icon: Icons.shopping_cart_outlined,
       badgeColor: Color(0xFF3B82F6),
     ),
     _MetricItem(
       label: 'DISTRIBUSI AKTIF',
-      value: '5',
+      value: '0',
       subtitle: 'Sedang berjalan',
       icon: Icons.local_shipping_outlined,
       badgeColor: Color(0xFFF59E0B),
     ),
     _MetricItem(
       label: 'STOK KRITIS',
-      value: '3',
+      value: '0',
       subtitle: 'Perlu restock',
       icon: Icons.warning_amber_rounded,
       badgeColor: Color(0xFFEF4444),
     ),
     _MetricItem(
       label: 'CABANG AKTIF',
-      value: '7',
+      value: '0',
       subtitle: 'Jaringan dealer',
       icon: Icons.apartment_outlined,
       badgeColor: Color(0xFFF43F5E),
     ),
     _MetricItem(
       label: 'TOTAL STOK',
-      value: '10.050',
+      value: '0',
       subtitle: 'Semua sparepart',
       icon: Icons.all_inbox_outlined,
       badgeColor: Color(0xFFEF4444),
@@ -77,6 +78,27 @@ class _DashboardPageState extends State<DashboardPage> {
   void dispose() {
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _onSelectMenu(String menuTitle) {
+    Navigator.pop(context);
+    setState(() {
+      _activeMenu = menuTitle;
+    });
+
+    if (menuTitle == 'Dashboard') return;
+
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: const Color(0xFF101826),
+        content: Text(
+          'Menu "$menuTitle" dipilih (halaman belum diaktifkan).',
+          style: const TextStyle(color: Colors.white),
+        ),
+        duration: const Duration(seconds: 2),
+      ),
+    );
   }
 
   @override
@@ -294,67 +316,29 @@ class _DashboardPageState extends State<DashboardPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 16, 16, 12),
-              child: Text(
-                'OVERVIEW',
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 1,
-                  color: Color(0xFF64748B),
-                ),
-              ),
+            _sectionLabel('OVERVIEW', topPadding: 16),
+            _drawerItem(
+              icon: Icons.grid_view_rounded,
+              title: 'Dashboard',
+              isSelected: _activeMenu == 'Dashboard',
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEF4444),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: const ListTile(
-                  dense: true,
-                  leading: Icon(Icons.grid_view_rounded, color: Colors.white, size: 18),
-                  title: Text(
-                    'Dashboard',
-                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ),
+            _sectionLabel('INVENTORY', topPadding: 18),
+            _drawerItem(
+              icon: Icons.inventory_2_outlined,
+              title: 'Data Sparepart',
+              isSelected: _activeMenu == 'Data Sparepart',
             ),
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 18, 16, 8),
-              child: Text(
-                'INVENTORY',
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 1,
-                  color: Color(0xFF64748B),
-                ),
-              ),
+            _sectionLabel('PERMINTAAN', topPadding: 18),
+            _drawerItem(
+              icon: Icons.move_to_inbox_outlined,
+              title: 'Barang Masuk',
+              isSelected: _activeMenu == 'Barang Masuk',
             ),
-            _drawerItem(Icons.inventory_2_outlined, 'Data Barang'),
-            _drawerItem(Icons.label_outline, 'Kategori Barang'),
-            _drawerItem(Icons.local_shipping_outlined, 'Supplier'),
-            _drawerItem(Icons.show_chart, 'Monitoring Stok'),
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 18, 16, 8),
-              child: Text(
-                'TRANSAKSI',
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 1,
-                  color: Color(0xFF64748B),
-                ),
-              ),
+            _drawerItem(
+              icon: Icons.shopping_cart_outlined,
+              title: 'Barang Keluar',
+              isSelected: _activeMenu == 'Barang Keluar',
             ),
-            _drawerItem(Icons.move_to_inbox_outlined, 'Barang Masuk'),
-            _drawerItem(Icons.shopping_cart_outlined, 'Barang Keluar'),
-            _drawerItem(Icons.alt_route, 'Distribusi Cabang'),
-            _drawerItem(Icons.apartment_outlined, 'Cabang Dealer'),
             const Spacer(),
             const Divider(color: Color(0xFF1E293B), height: 1),
             Padding(
@@ -413,15 +397,53 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
-  Widget _drawerItem(IconData icon, String title) {
-    return ListTile(
-      dense: true,
-      leading: Icon(icon, color: const Color(0xFF94A3B8), size: 18),
-      title: Text(
-        title,
-        style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 13),
+  Widget _sectionLabel(String text, {double topPadding = 12}) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, topPadding, 16, 8),
+      child: Text(
+        text,
+        style: const TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 1,
+          color: Color(0xFF64748B),
+        ),
       ),
-      onTap: () => Navigator.pop(context),
+    );
+  }
+
+  Widget _drawerItem({
+    required IconData icon,
+    required String title,
+    required bool isSelected,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+      child: Container(
+        decoration: isSelected
+            ? BoxDecoration(
+                color: const Color(0xFFEF4444),
+                borderRadius: BorderRadius.circular(8),
+              )
+            : null,
+        child: ListTile(
+          dense: true,
+          leading: Icon(
+            icon,
+            color: isSelected ? Colors.white : const Color(0xFF94A3B8),
+            size: 18,
+          ),
+          title: Text(
+            title,
+            style: TextStyle(
+              color: isSelected ? Colors.white : const Color(0xFFCBD5E1),
+              fontSize: 13,
+              fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+            ),
+          ),
+          onTap: () => _onSelectMenu(title),
+        ),
+      ),
     );
   }
 }
