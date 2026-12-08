@@ -178,6 +178,18 @@
             cursor: pointer;
         }
 
+        .forgot-link {
+            color: #e02424;
+            text-decoration: none;
+            font-weight: 500;
+            transition: color 0.15s ease;
+        }
+
+        .forgot-link:hover {
+            color: #f87171;
+            text-decoration: underline;
+        }
+
         .submit-button {
             width: 100%;
             height: 44px;
@@ -208,8 +220,21 @@
             padding-top: 1.25rem;
             border-top: 1px solid rgba(148, 163, 184, 0.16);
             text-align: center;
-            font-size: 0.76rem;
-            color: #64748b;
+            font-size: 0.78rem;
+            color: #94a3b8;
+        }
+
+        .register-link {
+            color: #3b82f6;
+            text-decoration: none;
+            font-weight: 500;
+            margin-left: 0.2rem;
+            transition: color 0.15s ease;
+        }
+
+        .register-link:hover {
+            color: #60a5fa;
+            text-decoration: underline;
         }
 
         @media (max-width: 900px) {
@@ -315,6 +340,8 @@
                             >
                             <span>Remember me</span>
                         </label>
+
+                        <a href="#" class="forgot-link">Forgot password?</a>
                     </div>
 
                     <button type="submit" class="submit-button">
@@ -327,7 +354,8 @@
                 </form>
 
                 <div class="form-footer">
-                    PT TVS Company Indonesia &middot; Sparepart Inventory System
+                    New to TVS Sparepart?
+                    <a href="#" class="register-link">Register your organization</a>
                 </div>
             </div>
         </main>
