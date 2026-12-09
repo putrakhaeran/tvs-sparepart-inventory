@@ -1,3 +1,4 @@
+import 'storage/token_storage.dart';
 import 'package:flutter/material.dart';
 import 'services/api.service.dart';
 
@@ -43,15 +44,22 @@ Future<void> _handleLogin() async {
   });
 
   try {
-    await ApiService.login(
-      username: username,
-      password: password,
-    );
+  final result = await ApiService.login(
+    username: username,
+    password: password,
+  );
 
-    if (!mounted) return;
+  final token = result['token'];
 
-    Navigator.pushReplacementNamed(context, '/dashboard');
-  } catch (e) {
+  await TokenStorage.saveToken(token);
+
+  await ApiService.getUser();
+
+
+  if (!mounted) return;
+
+  Navigator.pushReplacementNamed(context, '/dashboard');
+} catch (e) {
     if (!mounted) return;
 
     ScaffoldMessenger.of(context).showSnackBar(
