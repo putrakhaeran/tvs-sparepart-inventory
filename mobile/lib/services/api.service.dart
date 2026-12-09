@@ -4,8 +4,9 @@ import 'package:http/http.dart' as http;
 
 class ApiService {
   // Alamat Laravel API untuk pengujian melalui Android Emulator.
-  static const String baseUrl = 'http://10.0.2.2:8000/api';
-
+ static const String baseUrl =
+    'https://tvs-sparepart-inventory-production.up.railway.app/api';
+    
   static Future<Map<String, dynamic>> login({
     required String username,
     required String password,
