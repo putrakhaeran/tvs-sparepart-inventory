@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+
 import 'login_page.dart';
 import 'features/dashboard/dashboard_page.dart';
+import 'features/sparepart/sparepart_list_page.dart';
 
 void main() {
   runApp(const MyApp());
@@ -29,6 +31,7 @@ class MyApp extends StatelessWidget {
       routes: {
         '/': (context) => const LoginPage(),
         '/dashboard': (context) => const DashboardPage(),
+        '/spareparts': (context) => const SparepartListPage(),
       },
     );
   }

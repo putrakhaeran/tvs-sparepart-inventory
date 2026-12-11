@@ -5,6 +5,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Hash;
 use App\Models\User;
 use App\Http\Controllers\Api\SparepartController;
+use App\Models\SparepartCategory;
 
 Route::post('/login', function (Request $request) {
 
@@ -37,6 +38,20 @@ Route::post('/login', function (Request $request) {
 });
 
 Route::middleware('auth:sanctum')->group(function () {
+        // Mengambil seluruh kategori sparepart
+    Route::get('/sparepart-categories', function () {
+        $categories = SparepartCategory::orderBy('name')->get([
+            'id',
+            'category_code',
+            'name',
+            'description',
+        ]);
+
+        return response()->json([
+            'message' => 'Data kategori berhasil diambil.',
+            'data' => $categories,
+        ]);
+    });
 
     Route::get('/user', function (Request $request) {
         return $request->user();

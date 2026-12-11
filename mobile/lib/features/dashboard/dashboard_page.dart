@@ -1,4 +1,7 @@
+import '../sparepart/sparepart_list_page.dart';
+
 import 'package:flutter/material.dart';
+
 import 'widgets/stat_card.dart';
 
 class _MetricItem {
@@ -152,7 +155,10 @@ class _DashboardPageState extends State<DashboardPage> {
                 top: 10,
                 right: 10,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 1,
+                  ),
                   decoration: BoxDecoration(
                     color: const Color(0xFFEF4444),
                     borderRadius: BorderRadius.circular(10),
@@ -244,10 +250,7 @@ class _DashboardPageState extends State<DashboardPage> {
             const SizedBox(height: 4),
             const Text(
               'Monitoring realtime jaringan dealer ProSpare Indonesia',
-              style: TextStyle(
-                fontSize: 12,
-                color: Color(0xFF94A3B8),
-              ),
+              style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
             ),
             const SizedBox(height: 18),
             if (filteredMetrics.isEmpty)
@@ -315,10 +318,17 @@ class _DashboardPageState extends State<DashboardPage> {
                 ),
                 child: const ListTile(
                   dense: true,
-                  leading: Icon(Icons.grid_view_rounded, color: Colors.white, size: 18),
+                  leading: Icon(
+                    Icons.grid_view_rounded,
+                    color: Colors.white,
+                    size: 18,
+                  ),
                   title: Text(
                     'Dashboard',
-                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ),
@@ -335,7 +345,19 @@ class _DashboardPageState extends State<DashboardPage> {
                 ),
               ),
             ),
-            _drawerItem(Icons.inventory_2_outlined, 'Data Barang'),
+            _drawerItem(
+              Icons.inventory_2_outlined,
+              'Data Barang',
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const SparepartListPage(),
+                  ),
+                );
+              },
+            ),
             _drawerItem(Icons.label_outline, 'Kategori Barang'),
             _drawerItem(Icons.local_shipping_outlined, 'Supplier'),
             _drawerItem(Icons.show_chart, 'Monitoring Stok'),
@@ -399,7 +421,11 @@ class _DashboardPageState extends State<DashboardPage> {
             ),
             ListTile(
               dense: true,
-              leading: const Icon(Icons.logout, color: Color(0xFFEF4444), size: 18),
+              leading: const Icon(
+                Icons.logout,
+                color: Color(0xFFEF4444),
+                size: 18,
+              ),
               title: const Text(
                 'Logout',
                 style: TextStyle(color: Color(0xFFEF4444), fontSize: 13),
@@ -413,7 +439,7 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
-  Widget _drawerItem(IconData icon, String title) {
+  Widget _drawerItem(IconData icon, String title, {VoidCallback? onTap}) {
     return ListTile(
       dense: true,
       leading: Icon(icon, color: const Color(0xFF94A3B8), size: 18),
@@ -421,7 +447,7 @@ class _DashboardPageState extends State<DashboardPage> {
         title,
         style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 13),
       ),
-      onTap: () => Navigator.pop(context),
+      onTap: onTap ?? () => Navigator.pop(context),
     );
   }
 }
