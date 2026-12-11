@@ -4,6 +4,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Hash;
 use App\Models\User;
+use App\Http\Controllers\Api\SparepartController;
 
 Route::post('/login', function (Request $request) {
 
@@ -48,5 +49,8 @@ Route::middleware('auth:sanctum')->group(function () {
             'message' => 'Logout berhasil.'
         ]);
     });
+
+    // API CRUD Sparepart
+    Route::apiResource('spareparts', SparepartController::class);
 
 });
