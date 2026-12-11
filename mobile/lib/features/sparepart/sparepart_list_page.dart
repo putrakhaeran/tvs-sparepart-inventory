@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../services/api.service.dart';
 import 'sparepart_create_page.dart';
+import 'sparepart_detail_page.dart';
 
 class SparepartListPage extends StatefulWidget {
   const SparepartListPage({super.key});
@@ -35,6 +36,21 @@ class _SparepartListPageState extends State<SparepartListPage> {
     final result = await Navigator.push<bool>(
       context,
       MaterialPageRoute(builder: (context) => const SparepartCreatePage()),
+    );
+
+    if (result == true && mounted) {
+      setState(() {
+        _loadSpareparts();
+      });
+    }
+  }
+
+  Future<void> _openDetailPage(int id) async {
+    final result = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => SparepartDetailPage(sparepartId: id),
+      ),
     );
 
     if (result == true && mounted) {
@@ -129,14 +145,24 @@ class _SparepartListPageState extends State<SparepartListPage> {
                 final sparepart = spareparts[index];
                 final category = sparepart['category'];
 
+                final sparepartId = int.tryParse(
+                  sparepart['id']?.toString() ?? '',
+                );
+
                 return Card(
                   margin: const EdgeInsets.only(bottom: 12),
                   child: ListTile(
+                    onTap: sparepartId == null
+                        ? null
+                        : () => _openDetailPage(sparepartId),
+
                     leading: const CircleAvatar(child: Icon(Icons.settings)),
+
                     title: Text(
                       sparepart['name']?.toString() ?? '-',
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
+
                     subtitle: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -148,7 +174,9 @@ class _SparepartListPageState extends State<SparepartListPage> {
                         Text('Satuan: ${sparepart['unit'] ?? '-'}'),
                       ],
                     ),
+
                     isThreeLine: true,
+                    trailing: const Icon(Icons.chevron_right),
                   ),
                 );
               },
