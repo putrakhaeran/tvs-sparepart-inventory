@@ -10,11 +10,17 @@ class IncomingValidation extends Model
     protected $fillable = [
         'incoming_good_id',
         'validated_by',
-        'validation_status',
-        'quantity_accepted',
-        'quantity_rejected',
+        'status',
         'notes',
+        'validated_at',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'validated_at' => 'datetime',
+        ];
+    }
 
     public function incomingGood(): BelongsTo
     {
