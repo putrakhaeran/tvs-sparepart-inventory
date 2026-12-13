@@ -11,7 +11,6 @@ class Motorcycle extends Model
         'motorcycle_code',
         'brand',
         'model',
-        'year',
         'description',
     ];
 

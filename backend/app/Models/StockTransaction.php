@@ -16,8 +16,16 @@ class StockTransaction extends Model
         'stock_before',
         'stock_after',
         'performed_by',
+        'transaction_at',
         'notes',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'transaction_at' => 'datetime',
+        ];
+    }
 
     public function inventory(): BelongsTo
     {

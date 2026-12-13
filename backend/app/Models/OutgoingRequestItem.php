@@ -12,8 +12,6 @@ class OutgoingRequestItem extends Model
         'outgoing_request_id',
         'sparepart_id',
         'quantity_requested',
-        'quantity_approved',
-        'quantity_issued',
         'notes',
     ];
 

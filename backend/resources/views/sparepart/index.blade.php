@@ -11,21 +11,51 @@
             font-family: Arial, sans-serif;
             margin: 40px;
             background: #f4f6f9;
+            color: #333;
         }
 
         h1 {
             color: #1d3557;
+            margin-bottom: 8px;
+        }
+
+        .top-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 30px;
+        }
+
+        .logout-button {
+            background: #e02424;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            padding: 9px 15px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .logout-button:hover {
+            background: #c81e1e;
+        }
+
+        .content {
+            background: white;
+            padding: 24px;
+            border-radius: 10px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
         }
 
         table {
             width: 100%;
             border-collapse: collapse;
-            background: white;
+            margin-top: 20px;
         }
 
         th, td {
-            padding: 12px;
-            border: 1px solid #ddd;
+            padding: 13px;
+            border-bottom: 1px solid #ddd;
             text-align: left;
         }
 
@@ -34,25 +64,10 @@
             color: white;
         }
 
-        .top-bar {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            margin-bottom: 16px;
-        }
-
-        .logout-button {
-            background: #e02424;
-            color: #ffffff;
-            border: none;
-            border-radius: 6px;
-            padding: 8px 14px;
-            font-weight: 600;
-            cursor: pointer;
-        }
-
-        .logout-button:hover {
-            background: #c81e1e;
+        .empty-data {
+            text-align: center;
+            color: #777;
+            padding: 25px;
         }
     </style>
 </head>
@@ -67,39 +82,47 @@
         @auth
             <form method="POST" action="{{ route('logout') }}">
                 @csrf
-                <span style="margin-right: 12px;">{{ auth()->user()->name }}</span>
+                <span style="margin-right: 12px;">
+                    {{ auth()->user()->name }}
+                </span>
                 <button type="submit" class="logout-button">Logout</button>
             </form>
         @endauth
     </div>
 
-    <h2>Daftar Sparepart</h2>
+    <div class="content">
+        <h2>Daftar Sparepart</h2>
 
-    <table>
-        <tr>
-            <th>Kode</th>
-            <th>Nama Sparepart</th>
-            <th>Stok</th>
-        </tr>
+        <table>
+            <thead>
+                <tr>
+                    <th>No.</th>
+                    <th>Kode Sparepart</th>
+                    <th>Nama Sparepart</th>
+                    <th>Kategori</th>
+                    <th>Satuan</th>
+                </tr>
+            </thead>
 
-        <tr>
-            <td>TVS001</td>
-            <td>Oli Mesin</td>
-            <td>25</td>
-        </tr>
-
-        <tr>
-            <td>TVS002</td>
-            <td>Filter Udara</td>
-            <td>15</td>
-        </tr>
-
-        <tr>
-            <td>TVS003</td>
-            <td>Busi</td>
-            <td>30</td>
-        </tr>
-    </table>
+            <tbody>
+                @forelse ($spareparts as $index => $sparepart)
+                    <tr>
+                        <td>{{ $index + 1 }}</td>
+                        <td>{{ $sparepart->part_number }}</td>
+                        <td>{{ $sparepart->name }}</td>
+                        <td>{{ $sparepart->category?->name ?? '-' }}</td>
+                        <td>{{ $sparepart->unit }}</td>
+                    </tr>
+                @empty
+                    <tr>
+                        <td colspan="5" class="empty-data">
+                            Belum ada data sparepart.
+                        </td>
+                    </tr>
+                @endforelse
+            </tbody>
+        </table>
+    </div>
 
 </body>
 </html>
