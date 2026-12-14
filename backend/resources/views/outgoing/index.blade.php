@@ -59,6 +59,15 @@
             box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
         }
 
+        .alert-success {
+            background: #ecfdf5;
+            border: 1px solid #a7f3d0;
+            color: #065f46;
+            padding: 12px 16px;
+            border-radius: 8px;
+            margin-bottom: 16px;
+        }
+
         .filter-form {
             display: flex;
             gap: 10px;
@@ -142,6 +151,7 @@
         </div>
 
         <div class="nav-actions">
+            <a href="{{ route('outgoing.create') }}" class="nav-link">+ Ajukan Barang Keluar</a>
             <a href="{{ route('sparepart.index') }}" class="nav-link">Data Sparepart</a>
 
             @auth
@@ -158,6 +168,12 @@
 
     <div class="content">
         <h2>Daftar Permintaan Barang Keluar</h2>
+
+        @if (session('success'))
+            <div class="alert-success">
+                {{ session('success') }}
+            </div>
+        @endif
 
         <form method="GET" action="{{ route('outgoing.index') }}" class="filter-form">
             <input

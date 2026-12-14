@@ -22,4 +22,10 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/barang-keluar', [OutgoingRequestController::class, 'index'])
         ->name('outgoing.index');
+
+    Route::get('/barang-keluar/buat', [OutgoingRequestController::class, 'create'])
+        ->name('outgoing.create');
+
+    Route::post('/barang-keluar', [OutgoingRequestController::class, 'store'])
+        ->name('outgoing.store');
 });
