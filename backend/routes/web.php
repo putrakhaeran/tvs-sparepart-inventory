@@ -33,6 +33,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])
         ->name('dashboard');
 
+    Route::get('/admin/home', function () {
+        return view('admin.home');
+    })->name('admin.home');
+
     Route::get('/sparepart', [SparepartController::class, 'index'])
         ->name('sparepart.index');
 
