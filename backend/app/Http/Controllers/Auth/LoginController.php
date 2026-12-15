@@ -36,7 +36,7 @@ class LoginController extends Controller
 
         $request->session()->regenerate();
 
-        return redirect()->intended(route('sparepart.index'));
+        return redirect()->intended(route('dashboard'));
     }
 
     /**
