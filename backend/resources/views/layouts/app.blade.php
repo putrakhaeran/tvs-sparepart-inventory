@@ -53,42 +53,45 @@
 
         .sidebar-brand {
             display: flex;
-            flex-direction: column;
-            align-items: flex-start;
-            gap: 0.45rem;
-            padding: 1.05rem 1.25rem;
+            align-items: center;
+            gap: 0.6rem;
+            padding: 1rem 1.05rem;
             border-bottom: 1px solid var(--border-subtle);
             text-decoration: none;
             color: inherit;
         }
 
-        .brand-logo-wrap {
-            display: inline-flex;
-            align-items: center;
-            background-color: rgba(255, 255, 255, 0.96);
-            padding: 5px 10px;
-            border-radius: 7px;
-        }
-
         .brand-logo-img {
-            height: 22px;
+            height: 14px;
             width: auto;
             display: block;
             object-fit: contain;
+            flex-shrink: 0;
+            filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.45));
+        }
+
+        .brand-text-wrap {
+            min-width: 0;
         }
 
         .brand-text-title {
-            font-size: 0.78rem;
+            font-size: 0.7rem;
             font-weight: 700;
             letter-spacing: 0.05em;
-            color: #ffffff;
+            color: #e2e8f0;
+            white-space: nowrap;
+            line-height: 1.2;
+        }
+
+        .brand-text-title .accent {
+            color: var(--accent-red);
         }
 
         .brand-text-sub {
-            font-size: 0.64rem;
-            letter-spacing: 0.08em;
+            font-size: 0.62rem;
             color: var(--text-muted);
-            margin-top: 1px;
+            white-space: nowrap;
+            margin-top: 2px;
         }
 
         .sidebar-nav {
@@ -282,26 +285,45 @@
         .topbar-right {
             display: flex;
             align-items: center;
-            gap: 0.85rem;
+            gap: 0.75rem;
         }
 
-        .topbar-pill {
+        .notif-btn {
+            position: relative;
+            width: 36px;
+            height: 36px;
+            border-radius: 8px;
+            border: 1px solid transparent;
+            background: transparent;
+            color: #cbd5e1;
             display: inline-flex;
             align-items: center;
-            gap: 0.4rem;
-            padding: 0.35rem 0.7rem;
-            border-radius: 999px;
-            background-color: var(--bg-card);
-            border: 1px solid var(--border-subtle);
-            font-size: 0.74rem;
-            color: var(--text-secondary);
+            justify-content: center;
+            cursor: pointer;
+            transition: background-color 0.15s ease, color 0.15s ease;
         }
 
-        .status-dot {
-            width: 8px;
-            height: 8px;
+        .notif-btn:hover {
+            background-color: rgba(255, 255, 255, 0.06);
+            color: #ffffff;
+        }
+
+        .notif-badge {
+            position: absolute;
+            top: 4px;
+            right: 4px;
+            min-width: 16px;
+            height: 16px;
+            padding: 0 4px;
             border-radius: 999px;
-            background-color: var(--accent-green);
+            background-color: var(--accent-red);
+            color: #ffffff;
+            font-size: 0.62rem;
+            font-weight: 700;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            line-height: 1;
         }
 
         .topbar-avatar {
@@ -352,10 +374,6 @@
             .menu-toggle {
                 display: inline-flex;
             }
-
-            .topbar-pill {
-                display: none;
-            }
         }
     </style>
     @stack('styles')
@@ -365,16 +383,14 @@
 
     <aside id="sidebar" class="sidebar" aria-label="Navigasi Utama">
         <a href="{{ route('dashboard') }}" class="sidebar-brand">
-            <span class="brand-logo-wrap">
-                <img
-                    src="{{ asset('images/tvs-logo.png') }}"
-                    alt="TVS Logo"
-                    class="brand-logo-img"
-                >
-            </span>
-            <div>
-                <div class="brand-text-title">SPAREPART SYSTEM</div>
-                <div class="brand-text-sub">WAREHOUSE MANAGEMENT</div>
+            <img
+                src="{{ asset('images/tvs-logo.png') }}"
+                alt="TVS Logo"
+                class="brand-logo-img"
+            >
+            <div class="brand-text-wrap">
+                <div class="brand-text-title">SPAREPART <span class="accent">SYSTEM</span></div>
+                <div class="brand-text-sub">Warehouse Management</div>
             </div>
         </a>
 
@@ -403,18 +419,6 @@
                     <span>Data Sparepart</span>
                 </span>
             </a>
-
-            <span class="nav-link is-disabled" aria-disabled="true">
-                <span class="nav-link-left">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M3 21h18" />
-                        <path d="M5 21V7l8-4v18" />
-                        <path d="M19 21V11l-6-4" />
-                    </svg>
-                    <span>Data Supplier</span>
-                </span>
-                <span class="nav-badge-soon">Soon</span>
-            </span>
 
             <div class="nav-section-label">Permintaan</div>
             <span class="nav-link is-disabled" aria-disabled="true">
@@ -482,10 +486,18 @@
             </div>
 
             <div class="topbar-right">
-                <div class="topbar-pill">
-                    <span class="status-dot"></span>
-                    <span>Database Connected</span>
-                </div>
+                @php
+                    $notificationCount = (int) (($metrics['lowStockCount'] ?? 0) + ($metrics['pendingRequestsCount'] ?? 0));
+                @endphp
+                <button type="button" class="notif-btn" title="Notifikasi" aria-label="Notifikasi">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+                        <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+                    </svg>
+                    @if ($notificationCount > 0)
+                        <span class="notif-badge">{{ $notificationCount > 99 ? '99+' : $notificationCount }}</span>
+                    @endif
+                </button>
                 @auth
                     <div class="topbar-avatar" title="{{ auth()->user()->name }}">
                         {{ strtoupper(substr(auth()->user()->name, 0, 1)) }}
