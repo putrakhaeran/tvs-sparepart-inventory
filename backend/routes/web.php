@@ -28,4 +28,7 @@ Route::middleware('auth')->group(function () {
 
     Route::post('/barang-keluar', [OutgoingRequestController::class, 'store'])
         ->name('outgoing.store');
+
+    Route::post('/barang-keluar/{outgoingRequest}/keluarkan', [OutgoingRequestController::class, 'issue'])
+        ->name('outgoing.issue');
 });

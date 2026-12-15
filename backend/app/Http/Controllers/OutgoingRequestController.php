@@ -3,13 +3,16 @@
 namespace App\Http\Controllers;
 
 use App\Models\Department;
+use App\Models\Inventory;
 use App\Models\OutgoingRequest;
 use App\Models\OutgoingRequestItem;
 use App\Models\Sparepart;
+use App\Models\StockTransaction;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class OutgoingRequestController extends Controller
@@ -91,5 +94,97 @@ class OutgoingRequestController extends Controller
         return redirect()
             ->route('outgoing.index')
             ->with('success', 'Permintaan barang keluar berhasil diajukan dengan status PENDING.');
+    }
+
+    public function issue(OutgoingRequest $outgoingRequest): RedirectResponse
+    {
+        try {
+            DB::transaction(function () use ($outgoingRequest) {
+                $lockedRequest = OutgoingRequest::with('items.sparepart')
+                    ->whereKey($outgoingRequest->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                if ($lockedRequest->status !== 'pending') {
+                    throw ValidationException::withMessages([
+                        'outgoing' => "Permintaan {$lockedRequest->request_code} tidak dapat diproses karena statusnya sudah {$lockedRequest->status}.",
+                    ]);
+                }
+
+                if ($lockedRequest->items->isEmpty()) {
+                    throw ValidationException::withMessages([
+                        'outgoing' => "Permintaan {$lockedRequest->request_code} tidak memiliki item sparepart.",
+                    ]);
+                }
+
+                $now = now();
+                $userId = auth()->id();
+
+                foreach ($lockedRequest->items as $item) {
+                    $neededQty = (int) $item->quantity_requested;
+
+                    $inventories = Inventory::where('sparepart_id', $item->sparepart_id)
+                        ->orderBy('id')
+                        ->lockForUpdate()
+                        ->get();
+
+                    $availableQty = (int) $inventories->sum('quantity');
+
+                    if ($availableQty < $neededQty) {
+                        $partName = $item->sparepart?->name ?? "Sparepart #{$item->sparepart_id}";
+                        throw ValidationException::withMessages([
+                            'outgoing' => "Stok {$partName} tidak mencukupi (tersedia: {$availableQty}, diminta: {$neededQty}).",
+                        ]);
+                    }
+
+                    $remainingToDeduct = $neededQty;
+
+                    foreach ($inventories as $inventory) {
+                        if ($remainingToDeduct <= 0) {
+                            break;
+                        }
+
+                        $currentStock = (int) $inventory->quantity;
+                        if ($currentStock <= 0) {
+                            continue;
+                        }
+
+                        $deductQty = min($currentStock, $remainingToDeduct);
+                        $newStock = $currentStock - $deductQty;
+
+                        $inventory->update([
+                            'quantity' => $newStock,
+                        ]);
+
+                        StockTransaction::create([
+                            'inventory_id' => $inventory->id,
+                            'transaction_type' => 'out',
+                            'quantity' => $deductQty,
+                            'stock_before' => $currentStock,
+                            'stock_after' => $newStock,
+                            'incoming_good_id' => null,
+                            'outgoing_request_item_id' => $item->id,
+                            'performed_by' => $userId,
+                            'transaction_at' => $now,
+                            'notes' => $item->notes ?: ($lockedRequest->notes ?: "Pengeluaran barang {$lockedRequest->request_code}"),
+                        ]);
+
+                        $remainingToDeduct -= $deductQty;
+                    }
+                }
+
+                $lockedRequest->update([
+                    'status' => 'issued',
+                ]);
+            });
+        } catch (ValidationException $e) {
+            return redirect()
+                ->route('outgoing.index')
+                ->withErrors($e->errors());
+        }
+
+        return redirect()
+            ->route('outgoing.index')
+            ->with('success', "Barang keluar {$outgoingRequest->request_code} berhasil divalidasi, stok diperbarui, dan mutasi tercatat.");
     }
 }
