@@ -53,41 +53,42 @@
 
         .sidebar-brand {
             display: flex;
-            align-items: center;
-            gap: 0.75rem;
-            padding: 1.15rem 1.25rem;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 0.45rem;
+            padding: 1.05rem 1.25rem;
             border-bottom: 1px solid var(--border-subtle);
             text-decoration: none;
             color: inherit;
         }
 
-        .brand-badge {
-            width: 34px;
-            height: 34px;
-            border-radius: 8px;
-            background-color: var(--accent-red);
-            display: flex;
+        .brand-logo-wrap {
+            display: inline-flex;
             align-items: center;
-            justify-content: center;
-            font-size: 0.78rem;
-            font-weight: 800;
-            letter-spacing: 0.03em;
-            color: #ffffff;
-            flex-shrink: 0;
+            background-color: rgba(255, 255, 255, 0.96);
+            padding: 5px 10px;
+            border-radius: 7px;
+        }
+
+        .brand-logo-img {
+            height: 22px;
+            width: auto;
+            display: block;
+            object-fit: contain;
         }
 
         .brand-text-title {
-            font-size: 0.82rem;
+            font-size: 0.78rem;
             font-weight: 700;
-            letter-spacing: 0.04em;
+            letter-spacing: 0.05em;
             color: #ffffff;
         }
 
         .brand-text-sub {
-            font-size: 0.65rem;
+            font-size: 0.64rem;
             letter-spacing: 0.08em;
             color: var(--text-muted);
-            margin-top: 2px;
+            margin-top: 1px;
         }
 
         .sidebar-nav {
@@ -364,7 +365,13 @@
 
     <aside id="sidebar" class="sidebar" aria-label="Navigasi Utama">
         <a href="{{ route('dashboard') }}" class="sidebar-brand">
-            <div class="brand-badge">TVS</div>
+            <span class="brand-logo-wrap">
+                <img
+                    src="{{ asset('images/tvs-logo.png') }}"
+                    alt="TVS Logo"
+                    class="brand-logo-img"
+                >
+            </span>
             <div>
                 <div class="brand-text-title">SPAREPART SYSTEM</div>
                 <div class="brand-text-sub">WAREHOUSE MANAGEMENT</div>
