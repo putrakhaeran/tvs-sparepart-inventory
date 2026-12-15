@@ -179,6 +179,15 @@
             align-items: center;
             gap: 0.7rem;
             margin-bottom: 0.75rem;
+            padding: 0.4rem 0.45rem;
+            border-radius: 8px;
+            text-decoration: none;
+            transition: background-color 0.15s ease;
+        }
+
+        .user-card:hover,
+        .user-card.is-active {
+            background-color: rgba(255, 255, 255, 0.05);
         }
 
         .user-avatar {
@@ -338,6 +347,13 @@
             font-size: 0.78rem;
             font-weight: 700;
             text-transform: uppercase;
+            text-decoration: none;
+            transition: background-color 0.15s ease, transform 0.15s ease;
+        }
+
+        .topbar-avatar:hover {
+            background-color: var(--accent-red-hover);
+            transform: scale(1.04);
         }
 
         .page-content {
@@ -446,7 +462,7 @@
 
         <div class="sidebar-footer">
             @auth
-                <div class="user-card">
+                <a href="{{ route('admin.home') }}" class="user-card {{ request()->routeIs('admin.home') ? 'is-active' : '' }}" title="Buka Home Admin">
                     <div class="user-avatar">
                         {{ strtoupper(substr(auth()->user()->name, 0, 2)) }}
                     </div>
@@ -454,7 +470,7 @@
                         <div class="user-name">{{ auth()->user()->name }}</div>
                         <div class="user-role">{{ auth()->user()->role ?? 'Administrator' }}</div>
                     </div>
-                </div>
+                </a>
 
                 <form method="POST" action="{{ route('logout') }}">
                     @csrf
@@ -498,9 +514,9 @@
                     @endif
                 </button>
                 @auth
-                    <div class="topbar-avatar" title="{{ auth()->user()->name }}">
+                    <a href="{{ route('admin.home') }}" class="topbar-avatar" title="Home Admin — {{ auth()->user()->name }}">
                         {{ strtoupper(substr(auth()->user()->name, 0, 1)) }}
-                    </div>
+                    </a>
                 @endauth
             </div>
         </header>
