@@ -114,6 +114,17 @@
             margin-bottom: 2rem;
         }
 
+        .alert-success {
+            background-color: rgba(16, 185, 129, 0.14);
+            border: 1px solid rgba(16, 185, 129, 0.45);
+            color: #6ee7b7;
+            border-radius: 6px;
+            padding: 0.75rem 0.9rem;
+            font-size: 0.82rem;
+            line-height: 1.45;
+            margin-bottom: 1.25rem;
+        }
+
         .alert-error {
             background-color: rgba(224, 36, 36, 0.14);
             border: 1px solid rgba(224, 36, 36, 0.45);
@@ -312,6 +323,12 @@
                 <h1 class="form-title">Welcome</h1>
                 <p class="form-subtitle">Masuk ke sistem sparepart TVS</p>
 
+                @if (session('status'))
+                    <div class="alert-success" role="status">
+                        {{ session('status') }}
+                    </div>
+                @endif
+
                 @if ($errors->any())
                     <div class="alert-error" role="alert">
                         {{ $errors->first() }}
@@ -379,7 +396,7 @@
                             <span>Remember me</span>
                         </label>
 
-                        <a href="#" class="forgot-link">Forgot password?</a>
+                        <a href="{{ route('password.request') }}" class="forgot-link">Forgot password?</a>
                     </div>
 
                     <button type="submit" class="submit-button">
