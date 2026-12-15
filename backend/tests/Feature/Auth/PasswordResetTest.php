@@ -110,7 +110,7 @@ class PasswordResetTest extends TestCase
         ]);
 
         $this->assertAuthenticatedAs($user);
-        $loginResponse->assertRedirect(route('sparepart.index'));
+        $loginResponse->assertRedirect(route('dashboard'));
     }
 
     public function test_password_cannot_be_reset_with_invalid_token(): void
