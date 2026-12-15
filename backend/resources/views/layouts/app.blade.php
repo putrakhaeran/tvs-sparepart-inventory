@@ -432,7 +432,7 @@
                 <span class="nav-badge-soon">Soon</span>
             </span>
 
-            <span class="nav-link is-disabled" aria-disabled="true">
+            <a href="{{ route('outgoing.index') }}" class="nav-link {{ request()->routeIs('outgoing.*') ? 'is-active' : '' }}">
                 <span class="nav-link-left">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <circle cx="8" cy="21" r="1" />
@@ -441,8 +441,7 @@
                     </svg>
                     <span>Barang Keluar</span>
                 </span>
-                <span class="nav-badge-soon">Soon</span>
-            </span>
+            </a>
         </nav>
 
         <div class="sidebar-footer">

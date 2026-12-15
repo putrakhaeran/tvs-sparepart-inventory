@@ -4,6 +4,7 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\NewPasswordController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\OutgoingRequestController;
 use App\Http\Controllers\SparepartController;
 use Illuminate\Support\Facades\Route;
 
@@ -34,4 +35,16 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/sparepart', [SparepartController::class, 'index'])
         ->name('sparepart.index');
+
+    Route::get('/barang-keluar', [OutgoingRequestController::class, 'index'])
+        ->name('outgoing.index');
+
+    Route::get('/barang-keluar/buat', [OutgoingRequestController::class, 'create'])
+        ->name('outgoing.create');
+
+    Route::post('/barang-keluar', [OutgoingRequestController::class, 'store'])
+        ->name('outgoing.store');
+
+    Route::post('/barang-keluar/{outgoingRequest}/keluarkan', [OutgoingRequestController::class, 'issue'])
+        ->name('outgoing.issue');
 });
