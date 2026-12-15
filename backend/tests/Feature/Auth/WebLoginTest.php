@@ -33,7 +33,7 @@ class WebLoginTest extends TestCase
         ]);
 
         $this->assertAuthenticatedAs($user);
-        $response->assertRedirect(route('sparepart.index'));
+        $response->assertRedirect(route('dashboard'));
     }
 
     public function test_admin_cannot_login_with_invalid_password(): void
