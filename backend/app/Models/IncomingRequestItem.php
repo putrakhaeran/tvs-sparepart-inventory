@@ -13,6 +13,7 @@ class IncomingRequestItem extends Model
         'sparepart_id',
         'quantity_requested',
         'notes',
+        'unit_price',
     ];
 
     public function incomingRequest(): BelongsTo

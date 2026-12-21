@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class OutgoingRequest extends Model
 {
@@ -29,5 +30,10 @@ class OutgoingRequest extends Model
     public function items(): HasMany
     {
         return $this->hasMany(OutgoingRequestItem::class);
+    }
+
+    public function validation(): HasOne
+    {
+        return $this->hasOne(OutgoingValidation::class);
     }
 }

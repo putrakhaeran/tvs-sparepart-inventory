@@ -45,3 +45,11 @@ Thumbs.db
 
 # Android generated build files
 **/android/build/
+
+# Machine Learning uploaded files
+machine-learning/uploads/*
+!machine-learning/uploads/.gitkeep
+
+# Backup files
+*_backup.py
+*_backup.dart

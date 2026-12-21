@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../services/api.service.dart';
+
 class _InboundItem {
   final String code;
   final String itemName;
@@ -10,6 +12,9 @@ class _InboundItem {
   final bool isMlValid;
   final String updatedAt;
   final String status; // 'Diterima', 'Menunggu ML', 'Perlu Revisi'
+  final int incomingRequestItemId;
+  final int? incomingGoodId;
+  final int quantityRequested;
 
   const _InboundItem({
     required this.code,
@@ -21,6 +26,9 @@ class _InboundItem {
     required this.isMlValid,
     required this.updatedAt,
     required this.status,
+    this.incomingRequestItemId = 0,
+    this.incomingGoodId,
+    this.quantityRequested = 0,
   });
 }
 
@@ -40,63 +48,148 @@ class _BarangMasukPageState extends State<BarangMasukPage> {
   int _currentPage = 1;
   static const int _pageSize = 3;
 
-  final List<_InboundItem> _items = [
-    const _InboundItem(
-      code: 'KTG-001',
-      itemName: 'Busi NGK CR7HSA',
-      supplier: 'PT Mitra Jaya Motor',
-      supplierRequest: 'REQ-SUP-091 • Disetujui',
-      qtyIn: 4320,
-      mlValidation: 'Valid (98.4%)',
-      isMlValid: true,
-      updatedAt: '15 Juni 2026',
-      status: 'Diterima',
-    ),
-    const _InboundItem(
-      code: 'KTG-002',
-      itemName: 'Kampas Rem Depan',
-      supplier: 'CV Prima Sparepart',
-      supplierRequest: 'REQ-SUP-092 • Dikirim',
-      qtyIn: 1460,
-      mlValidation: 'Anomali Qty (-12%)',
-      isMlValid: false,
-      updatedAt: '15 Juni 2026',
-      status: 'Menunggu ML',
-    ),
-    const _InboundItem(
-      code: 'KTG-003',
-      itemName: 'Aki Motor 12V',
-      supplier: 'PT Sinar Elektrik',
-      supplierRequest: 'REQ-SUP-093 • Selesai',
-      qtyIn: 2180,
-      mlValidation: 'Valid (96.1%)',
-      isMlValid: true,
-      updatedAt: '14 Juni 2026',
-      status: 'Diterima',
-    ),
-    const _InboundItem(
-      code: 'KTG-004',
-      itemName: 'Rantai Motor 428',
-      supplier: 'PT Mitra Jaya Motor',
-      supplierRequest: 'REQ-SUP-094 • Menunggu',
-      qtyIn: 1240,
-      mlValidation: 'Perlu Review ML',
-      isMlValid: false,
-      updatedAt: '14 Juni 2026',
-      status: 'Menunggu ML',
-    ),
-    const _InboundItem(
-      code: 'KTG-005',
-      itemName: 'Filter Udara Beat',
-      supplier: 'CV Prima Sparepart',
-      supplierRequest: 'REQ-SUP-095 • Disetujui',
-      qtyIn: 850,
-      mlValidation: 'Valid (99.0%)',
-      isMlValid: true,
-      updatedAt: '13 Juni 2026',
-      status: 'Diterima',
-    ),
-  ];
+  final List<_InboundItem> _items = [];
+
+  bool _isLoading = false;
+  String? _loadError;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadIncomingRequests();
+  }
+
+  Future<void> _loadIncomingRequests() async {
+    setState(() {
+      _isLoading = true;
+      _loadError = null;
+    });
+
+    try {
+      final requests = await ApiService.getIncomingRequests();
+
+      final List<_InboundItem> loadedItems = [];
+
+      for (final request in requests) {
+        final supplierData = request['supplier'] is Map
+            ? Map<String, dynamic>.from(request['supplier'])
+            : <String, dynamic>{};
+
+        final supplierName = supplierData['name']?.toString() ?? '-';
+
+        final requestCode = request['request_code']?.toString() ?? '-';
+
+        final requestStatus = request['status']?.toString() ?? 'pending';
+
+        final rawItems = request['items'] as List? ?? [];
+
+        for (final rawItem in rawItems) {
+          final item = Map<String, dynamic>.from(rawItem);
+
+          final sparepart = item['sparepart'] is Map
+              ? Map<String, dynamic>.from(item['sparepart'])
+              : <String, dynamic>{};
+
+          final incomingGoods = (item['incomingGoods'] as List? ?? [])
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
+
+          int totalReceived = 0;
+          int? latestIncomingGoodId;
+          String? latestReceivedAt;
+          String? validationStatus;
+
+          for (final good in incomingGoods) {
+            totalReceived +=
+                int.tryParse(good['quantity_received'].toString()) ?? 0;
+
+            latestIncomingGoodId = int.tryParse(good['id'].toString());
+
+            latestReceivedAt = good['received_at']?.toString();
+
+            final validations = good['validations'] as List? ?? [];
+
+            if (validations.isNotEmpty) {
+              final latestValidation = Map<String, dynamic>.from(
+                validations.last,
+              );
+
+              validationStatus = latestValidation['status']?.toString();
+            }
+          }
+
+          final bool isApproved = validationStatus == 'approved';
+          final bool isRejected = validationStatus == 'rejected';
+
+          final String validationLabel = isApproved
+              ? 'Disetujui'
+              : isRejected
+              ? 'Ditolak'
+              : 'Menunggu Validasi';
+
+          final String itemStatus = isApproved
+              ? 'Diterima'
+              : isRejected
+              ? 'Perlu Revisi'
+              : 'Menunggu ML';
+
+          final dateSource =
+              latestReceivedAt ??
+              request['invoice_date']?.toString() ??
+              request['created_at']?.toString();
+
+          loadedItems.add(
+            _InboundItem(
+              code: sparepart['part_number']?.toString() ?? '-',
+              itemName: sparepart['name']?.toString() ?? '-',
+              supplier: supplierName,
+              supplierRequest: '$requestCode • $requestStatus',
+              qtyIn: totalReceived,
+              mlValidation: validationLabel,
+              isMlValid: isApproved,
+              updatedAt: _formatApiDate(dateSource),
+              status: itemStatus,
+              incomingRequestItemId: int.tryParse(item['id'].toString()) ?? 0,
+              incomingGoodId: latestIncomingGoodId,
+              quantityRequested:
+                  int.tryParse(item['quantity_requested'].toString()) ?? 0,
+            ),
+          );
+        }
+      }
+
+      if (!mounted) return;
+
+      setState(() {
+        _items
+          ..clear()
+          ..addAll(loadedItems);
+
+        _isLoading = false;
+        _currentPage = 1;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _isLoading = false;
+        _loadError = e.toString();
+      });
+    }
+  }
+
+  String _formatApiDate(String? value) {
+    if (value == null || value.isEmpty) return '-';
+
+    final date = DateTime.tryParse(value);
+
+    if (date == null) return value;
+
+    final day = date.day.toString().padLeft(2, '0');
+    final month = date.month.toString().padLeft(2, '0');
+
+    return '$day-$month-${date.year}';
+  }
 
   @override
   void dispose() {
@@ -117,7 +210,8 @@ class _BarangMasukPageState extends State<BarangMasukPage> {
   List<_InboundItem> get _filteredItems {
     final q = _searchQuery.trim().toLowerCase();
     return _items.where((item) {
-      final matchQuery = q.isEmpty ||
+      final matchQuery =
+          q.isEmpty ||
           item.code.toLowerCase().contains(q) ||
           item.itemName.toLowerCase().contains(q) ||
           item.supplier.toLowerCase().contains(q) ||
@@ -127,7 +221,8 @@ class _BarangMasukPageState extends State<BarangMasukPage> {
       final matchDate =
           _selectedDate == 'Semua Tanggal' || item.updatedAt == _selectedDate;
 
-      final matchSupplier = _selectedSupplier == 'Semua Supplier' ||
+      final matchSupplier =
+          _selectedSupplier == 'Semua Supplier' ||
           item.supplier == _selectedSupplier;
 
       final matchStatus =
@@ -138,67 +233,165 @@ class _BarangMasukPageState extends State<BarangMasukPage> {
   }
 
   void _onDrawerTap(String menu) {
-  Navigator.pop(context);
+    Navigator.pop(context);
 
-  // Jika sedang berada di halaman Dashboard, tidak perlu pindah lagi
-  if (menu == 'Dashboard') return;
+    // Jika sedang berada di halaman Dashboard, tidak perlu pindah lagi
+    if (menu == 'Dashboard') return;
 
-  if (menu == 'Data Sparepart') {
-    Navigator.pushReplacementNamed(context, '/sparepart');
-    return;
-  }
+    if (menu == 'Data Sparepart') {
+      Navigator.pushReplacementNamed(context, '/sparepart');
+      return;
+    }
 
-  if (menu == 'Barang Masuk') {
-    Navigator.pushReplacementNamed(context, '/barang-masuk');
-    return;
-  }
+    if (menu == 'Barang Masuk') {
+      Navigator.pushReplacementNamed(context, '/barang-masuk');
+      return;
+    }
 
-  if (menu == 'Barang Keluar') {
-    Navigator.pushReplacementNamed(context, '/barang-keluar');
-    return;
-  }
-
-  ScaffoldMessenger.of(context).hideCurrentSnackBar();
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-      backgroundColor: const Color(0xFF101826),
-      content: Text(
-        'Menu "$menu" belum diaktifkan.',
-        style: const TextStyle(color: Colors.white),
-      ),
-      duration: const Duration(seconds: 2),
-    ),
-  );
-}
-
-  void _runMlValidation(int index) {
-    final current = _items[index];
-    setState(() {
-      _items[index] = _InboundItem(
-        code: current.code,
-        itemName: current.itemName,
-        supplier: current.supplier,
-        supplierRequest: current.supplierRequest,
-        qtyIn: current.qtyIn,
-        mlValidation: 'Valid (97.8%)',
-        isMlValid: true,
-        updatedAt: current.updatedAt,
-        status: 'Diterima',
-      );
-    });
+    if (menu == 'Barang Keluar') {
+      Navigator.pushReplacementNamed(context, '/barang-keluar');
+      return;
+    }
 
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         backgroundColor: const Color(0xFF101826),
         content: Text(
-          'Validasi ML selesai untuk ${current.code} (${current.itemName}).',
+          'Menu "$menu" belum diaktifkan.',
           style: const TextStyle(color: Colors.white),
         ),
         duration: const Duration(seconds: 2),
       ),
     );
   }
+
+  Future<void> _showReceiveDialog(_InboundItem item) async {
+  final quantity = await showDialog<int>(
+    context: context,
+    builder: (ctx) => _ReceiveQuantityDialog(
+      item: item,
+    ),
+  );
+
+  if (!mounted || quantity == null) return;
+
+  try {
+    await ApiService.receiveIncomingGood(
+      incomingRequestItemId: item.incomingRequestItemId,
+      quantityReceived: quantity,
+    );
+
+    if (!mounted) return;
+
+    await _loadIncomingRequests();
+
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Penerimaan berhasil dicatat. Menunggu validasi.'),
+        backgroundColor: Color(0xFF10B981),
+      ),
+    );
+  } catch (e) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Gagal mencatat penerimaan: $e'),
+        backgroundColor: const Color(0xFFEF4444),
+      ),
+    );
+  }
+}
+
+Future<void> _confirmValidation(
+  _InboundItem item,
+  String status,
+) async {
+  final isApproved = status == 'approved';
+
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: const Color(0xFF090E1A),
+      title: Text(
+        isApproved ? 'Konfirmasi Approve' : 'Konfirmasi Reject',
+        style: const TextStyle(color: Colors.white),
+      ),
+      content: Text(
+        isApproved
+            ? 'Apakah kamu yakin ingin menyetujui penerimaan ini? Stok akan bertambah.'
+            : 'Apakah kamu yakin ingin menolak penerimaan ini? Stok tidak akan berubah.',
+        style: const TextStyle(color: Colors.white70),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('Batal'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, true),
+          child: Text(
+            isApproved ? 'Ya, Approve' : 'Ya, Reject',
+            style: TextStyle(
+              color: isApproved
+                  ? const Color(0xFF10B981)
+                  : const Color(0xFFEF4444),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  if (!mounted || confirmed != true) return;
+
+  await _validateIncoming(item, status);
+}
+
+Future<void> _validateIncoming(
+  _InboundItem item,
+  String status,
+) async {
+  final id = item.incomingGoodId;
+
+  if (id == null) return;
+
+  try {
+    await ApiService.validateIncomingGood(
+      incomingGoodId: id,
+      status: status,
+      location: 'Gudang Utama',
+    );
+
+    if (!mounted) return;
+
+    await _loadIncomingRequests();
+
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          status == 'approved'
+              ? 'Barang berhasil disetujui.'
+              : 'Barang berhasil ditolak.',
+        ),
+      ),
+    );
+  } catch (e) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Validasi gagal: $e'),
+        backgroundColor: const Color(0xFFEF4444),
+      ),
+    );
+  }
+}
 
   void _showDetailDialog(_InboundItem item) {
     showDialog<void>(
@@ -234,7 +427,11 @@ class _BarangMasukPageState extends State<BarangMasukPage> {
               style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
             ),
             Text(
-              'Jumlah Masuk: ${_formatNumber(item.qtyIn)}',
+              'Jumlah Diajukan: ${_formatNumber(item.quantityRequested)}',
+              style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+            ),
+            Text(
+              'Jumlah Tercatat: ${_formatNumber(item.qtyIn)}',
               style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
             ),
             Text(
@@ -248,6 +445,43 @@ class _BarangMasukPageState extends State<BarangMasukPage> {
           ],
         ),
         actions: [
+          if (item.incomingGoodId == null &&
+            item.incomingRequestItemId > 0)
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              _showReceiveDialog(item);
+            },
+            child: const Text(
+              'Catat Penerimaan',
+              style: TextStyle(color: Color(0xFF10B981)),
+            ),
+          ),
+
+          if (item.incomingGoodId != null &&
+              item.status == 'Menunggu ML') ...[
+            TextButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                _confirmValidation(item, 'rejected');
+              },
+              child: const Text(
+                'Reject',
+                style: TextStyle(color: Color(0xFFEF4444)),
+              ),
+            ),
+            TextButton(
+             onPressed: () {
+                Navigator.pop(ctx);
+                _confirmValidation(item, 'approved');
+              },
+              child: const Text(
+                'Approve',
+                style: TextStyle(color: Color(0xFF10B981)),
+              ),
+            ),
+          ],
+
           TextButton(
             onPressed: () => Navigator.pop(ctx),
             child: const Text(
@@ -338,7 +572,10 @@ class _BarangMasukPageState extends State<BarangMasukPage> {
                 top: 10,
                 right: 10,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 1,
+                  ),
                   decoration: BoxDecoration(
                     color: const Color(0xFFEF4444),
                     borderRadius: BorderRadius.circular(10),
@@ -390,10 +627,7 @@ class _BarangMasukPageState extends State<BarangMasukPage> {
                 const SizedBox(height: 4),
                 const Text(
                   'Catat dan kelola sparepart motor TVS yang masuk dari supplier ke gudang secara terstruktur dan real-time.',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Color(0xFF94A3B8),
-                  ),
+                  style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
                 ),
                 const SizedBox(height: 20),
 
@@ -495,7 +729,11 @@ class _BarangMasukPageState extends State<BarangMasukPage> {
             ),
             ListTile(
               dense: true,
-              leading: const Icon(Icons.logout, color: Color(0xFFEF4444), size: 18),
+              leading: const Icon(
+                Icons.logout,
+                color: Color(0xFFEF4444),
+                size: 18,
+              ),
               title: const Text(
                 'Logout',
                 style: TextStyle(color: Color(0xFFEF4444), fontSize: 13),
@@ -677,8 +915,10 @@ class _BarangMasukPageState extends State<BarangMasukPage> {
               ),
               if (badgeText != null && badgeColor != null)
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2,
+                  ),
                   decoration: BoxDecoration(
                     color: badgeColor.withValues(alpha: 0.16),
                     borderRadius: BorderRadius.circular(5),
@@ -779,11 +1019,7 @@ class _BarangMasukPageState extends State<BarangMasukPage> {
                     label: 'STATUS',
                     child: _buildDropdown(
                       value: _selectedStatus,
-                      items: const [
-                        'Semua Status',
-                        'Diterima',
-                        'Menunggu ML',
-                      ],
+                      items: const ['Semua Status', 'Diterima', 'Menunggu ML'],
                       onChanged: (v) => setState(() {
                         _selectedStatus = v!;
                         _currentPage = 1;
@@ -872,7 +1108,11 @@ class _BarangMasukPageState extends State<BarangMasukPage> {
       decoration: InputDecoration(
         hintText: 'Cari kode transaksi, nama sparepart, atau supplier...',
         hintStyle: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-        prefixIcon: const Icon(Icons.search, size: 18, color: Color(0xFF64748B)),
+        prefixIcon: const Icon(
+          Icons.search,
+          size: 18,
+          color: Color(0xFF64748B),
+        ),
         filled: true,
         fillColor: const Color(0xFF0C1322),
         contentPadding: const EdgeInsets.symmetric(vertical: 10),
@@ -949,9 +1189,15 @@ class _BarangMasukPageState extends State<BarangMasukPage> {
                         (i) => Padding(
                           padding: const EdgeInsets.all(20),
                           child: i == 1
-                              ? const Text(
-                                  'Data barang masuk tidak ditemukan.',
-                                  style: TextStyle(color: Color(0xFF94A3B8)),
+                              ? Text(
+                                  _isLoading
+                                      ? 'Memuat data barang masuk...'
+                                      : _loadError != null
+                                      ? 'Gagal memuat data: $_loadError'
+                                      : 'Data barang masuk tidak ditemukan.',
+                                  style: const TextStyle(
+                                    color: Color(0xFF94A3B8),
+                                  ),
                                 )
                               : const SizedBox.shrink(),
                         ),
@@ -960,7 +1206,6 @@ class _BarangMasukPageState extends State<BarangMasukPage> {
                   else
                     ...List.generate(pagedItems.length, (idx) {
                       final item = pagedItems[idx];
-                      final actualIndex = _items.indexOf(item);
                       final isAccepted = item.status == 'Diterima';
 
                       return TableRow(
@@ -975,7 +1220,9 @@ class _BarangMasukPageState extends State<BarangMasukPage> {
                         children: [
                           Padding(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 14),
+                              horizontal: 14,
+                              vertical: 14,
+                            ),
                             child: Text(
                               item.code,
                               style: const TextStyle(
@@ -987,7 +1234,9 @@ class _BarangMasukPageState extends State<BarangMasukPage> {
                           ),
                           Padding(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 14),
+                              horizontal: 14,
+                              vertical: 14,
+                            ),
                             child: Text(
                               item.itemName,
                               style: const TextStyle(
@@ -999,7 +1248,9 @@ class _BarangMasukPageState extends State<BarangMasukPage> {
                           ),
                           Padding(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 14),
+                              horizontal: 14,
+                              vertical: 14,
+                            ),
                             child: Text(
                               item.supplier,
                               style: const TextStyle(
@@ -1010,15 +1261,20 @@ class _BarangMasukPageState extends State<BarangMasukPage> {
                           ),
                           Padding(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 14),
+                              horizontal: 14,
+                              vertical: 14,
+                            ),
                             child: Container(
                               padding: const EdgeInsets.symmetric(
-                                  horizontal: 8, vertical: 4),
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
                               decoration: BoxDecoration(
                                 color: const Color(0xFF0C1322),
                                 borderRadius: BorderRadius.circular(6),
                                 border: Border.all(
-                                    color: const Color(0xFF1E293B)),
+                                  color: const Color(0xFF1E293B),
+                                ),
                               ),
                               child: Text(
                                 item.supplierRequest,
@@ -1031,7 +1287,9 @@ class _BarangMasukPageState extends State<BarangMasukPage> {
                           ),
                           Padding(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 14),
+                              horizontal: 14,
+                              vertical: 14,
+                            ),
                             child: Text(
                               _formatNumber(item.qtyIn),
                               style: const TextStyle(
@@ -1043,18 +1301,22 @@ class _BarangMasukPageState extends State<BarangMasukPage> {
                           ),
                           Padding(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 14),
+                              horizontal: 14,
+                              vertical: 14,
+                            ),
                             child: Align(
                               alignment: Alignment.centerLeft,
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
-                                    horizontal: 9, vertical: 4),
+                                  horizontal: 9,
+                                  vertical: 4,
+                                ),
                                 decoration: BoxDecoration(
                                   color: item.isMlValid
                                       ? const Color(0xFF3B82F6)
-                                          .withValues(alpha: 0.16)
+                                            .withValues(alpha: 0.16)
                                       : const Color(0xFFF59E0B)
-                                          .withValues(alpha: 0.16),
+                                            .withValues(alpha: 0.16),
                                   borderRadius: BorderRadius.circular(10),
                                 ),
                                 child: Text(
@@ -1072,7 +1334,9 @@ class _BarangMasukPageState extends State<BarangMasukPage> {
                           ),
                           Padding(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 14),
+                              horizontal: 14,
+                              vertical: 14,
+                            ),
                             child: Text(
                               item.updatedAt,
                               style: const TextStyle(
@@ -1083,18 +1347,22 @@ class _BarangMasukPageState extends State<BarangMasukPage> {
                           ),
                           Padding(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 14),
+                              horizontal: 14,
+                              vertical: 14,
+                            ),
                             child: Align(
                               alignment: Alignment.centerLeft,
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
-                                    horizontal: 10, vertical: 4),
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
                                 decoration: BoxDecoration(
                                   color: isAccepted
                                       ? const Color(0xFF10B981)
-                                          .withValues(alpha: 0.2)
+                                            .withValues(alpha: 0.2)
                                       : const Color(0xFFEF4444)
-                                          .withValues(alpha: 0.2),
+                                            .withValues(alpha: 0.2),
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                                 child: Text(
@@ -1112,7 +1380,9 @@ class _BarangMasukPageState extends State<BarangMasukPage> {
                           ),
                           Padding(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 10),
+                              horizontal: 8,
+                              vertical: 10,
+                            ),
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
@@ -1124,9 +1394,7 @@ class _BarangMasukPageState extends State<BarangMasukPage> {
                                 _tableActionButton(
                                   Icons.verified_outlined,
                                   color: const Color(0xFF10B981),
-                                  onTap: actualIndex == -1
-                                      ? () {}
-                                      : () => _runMlValidation(actualIndex),
+                                  onTap: () => _showDetailDialog(item),
                                 ),
                                 const SizedBox(width: 6),
                                 _tableActionButton(
@@ -1244,8 +1512,10 @@ class _BarangMasukPageState extends State<BarangMasukPage> {
     );
   }
 
-  Widget _tableHeaderCell(String text,
-      {Alignment alignment = Alignment.centerLeft}) {
+  Widget _tableHeaderCell(
+    String text, {
+    Alignment alignment = Alignment.centerLeft,
+  }) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       alignment: alignment,
@@ -1309,10 +1579,102 @@ class _BarangMasukPageState extends State<BarangMasukPage> {
             fontWeight: FontWeight.w600,
             color: active
                 ? Colors.white
-                : (disabled ? const Color(0xFF334155) : const Color(0xFF94A3B8)),
+                : (disabled
+                      ? const Color(0xFF334155)
+                      : const Color(0xFF94A3B8)),
           ),
         ),
       ),
+    );
+  }
+}
+
+class _ReceiveQuantityDialog extends StatefulWidget {
+  final _InboundItem item;
+
+  const _ReceiveQuantityDialog({required this.item});
+
+  @override
+  State<_ReceiveQuantityDialog> createState() =>
+      _ReceiveQuantityDialogState();
+}
+
+class _ReceiveQuantityDialogState
+    extends State<_ReceiveQuantityDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _quantityController = TextEditingController();
+
+  @override
+  void dispose() {
+    _quantityController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: const Color(0xFF101826),
+      title: const Text(
+        'Catat Penerimaan',
+        style: TextStyle(color: Colors.white),
+      ),
+      content: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '${widget.item.itemName}\n'
+              'Jumlah diajukan: ${widget.item.quantityRequested}',
+              style: const TextStyle(color: Colors.white),
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _quantityController,
+              keyboardType: TextInputType.number,
+              style: const TextStyle(color: Colors.white),
+              decoration: const InputDecoration(
+                labelText: 'Jumlah diterima',
+                labelStyle: TextStyle(color: Color(0xFF94A3B8)),
+                border: OutlineInputBorder(),
+              ),
+              validator: (value) {
+                final qty = int.tryParse(value?.trim() ?? '');
+
+                if (qty == null || qty < 1) {
+                  return 'Masukkan jumlah lebih dari 0.';
+                }
+
+                if (qty > widget.item.quantityRequested) {
+                  return 'Melebihi jumlah pengajuan.';
+                }
+
+                return null;
+              },
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Batal'),
+        ),
+        TextButton(
+          onPressed: () {
+            if (_formKey.currentState!.validate()) {
+              Navigator.pop(
+                context,
+                int.parse(_quantityController.text.trim()),
+              );
+            }
+          },
+          child: const Text(
+            'Simpan',
+            style: TextStyle(color: Color(0xFF10B981)),
+          ),
+        ),
+      ],
     );
   }
 }

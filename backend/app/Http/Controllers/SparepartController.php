@@ -7,12 +7,12 @@ use Illuminate\View\View;
 
 class SparepartController extends Controller
 {
-    /**
-     * Display the sparepart inventory list.
-     */
     public function index(): View
     {
-        $spareparts = Sparepart::with('category')
+        $spareparts = Sparepart::with([
+                'category',
+                'inventories',
+            ])
             ->orderBy('name')
             ->get();
 
