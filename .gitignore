@@ -53,3 +53,6 @@ machine-learning/uploads/*
 # Backup files
 *_backup.py
 *_backup.dart
+# Local backup files
+*.backup.php
+*.bak
