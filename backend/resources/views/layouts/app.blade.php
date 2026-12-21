@@ -437,7 +437,7 @@
             </a>
 
             <div class="nav-section-label">Permintaan</div>
-            <span class="nav-link is-disabled" aria-disabled="true">
+            <a href="{{ route('incoming.index') }}" class="nav-link {{ request()->routeIs('incoming.*') ? 'is-active' : '' }}">
                 <span class="nav-link-left">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <polyline points="22 12 16 12 14 15 10 15 8 12 2 12" />
@@ -445,9 +445,7 @@
                     </svg>
                     <span>Barang Masuk</span>
                 </span>
-                <span class="nav-badge-soon">Soon</span>
-            </span>
-
+            </a>
             <a href="{{ route('outgoing.index') }}" class="nav-link {{ request()->routeIs('outgoing.*') ? 'is-active' : '' }}">
                 <span class="nav-link-left">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

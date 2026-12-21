@@ -6,7 +6,7 @@ import '../storage/token_storage.dart';
 
 class ApiService {
   static const String baseUrl =
-      'https://tvs-sparepart-inventory-production.up.railway.app/api';
+    'https://tvs-sparepart-inventory-production.up.railway.app/api';
 
   // Mengubah respons JSON menjadi Map.
   static Map<String, dynamic> _decodeResponse(String body) {
@@ -227,5 +227,178 @@ class ApiService {
     }
 
     throw Exception(_errorMessage(data, 'Gagal menghapus sparepart.'));
+  }
+
+  // ==========================================
+  // OCR / RAG
+  // ==========================================
+
+  // Mengirim gambar invoice untuk proses OCR dan RAG.
+  static Future<Map<String, dynamic>> extractInvoice(String filePath) async {
+    final request = http.MultipartRequest(
+      'POST',
+      Uri.parse('$baseUrl/spareparts/extract-ocr'),
+    );
+
+    request.headers.addAll(await _authHeaders());
+
+    request.files.add(await http.MultipartFile.fromPath('file', filePath));
+
+    final streamedResponse = await request.send();
+
+    final response = await http.Response.fromStream(streamedResponse);
+
+    final data = _decodeResponse(response.body);
+
+    if (response.statusCode == 200 && data['success'] == true) {
+      return data;
+    }
+
+    throw Exception(_errorMessage(data, 'Gagal memproses invoice OCR/RAG.'));
+  }
+
+  // ==========================================
+  // BARANG MASUK
+  // ==========================================
+
+  // Mengambil daftar supplier.
+  static Future<List<Map<String, dynamic>>> getSuppliers() async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/suppliers'),
+      headers: await _authHeaders(),
+    );
+
+    final data = _decodeResponse(response.body);
+
+    if (response.statusCode == 200 && data['success'] == true) {
+      final List<dynamic> items = data['data'] ?? [];
+
+      return items.map((item) => Map<String, dynamic>.from(item)).toList();
+    }
+
+    throw Exception(_errorMessage(data, 'Gagal mengambil daftar supplier.'));
+  }
+
+  // Mengambil daftar pengajuan barang masuk.
+  static Future<List<Map<String, dynamic>>> getIncomingRequests() async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/incoming-requests'),
+      headers: await _authHeaders(),
+    );
+
+    final data = _decodeResponse(response.body);
+
+    if (response.statusCode == 200 && data['success'] == true) {
+      final List<dynamic> items = data['data'] ?? [];
+
+      return items.map((item) => Map<String, dynamic>.from(item)).toList();
+    }
+
+    throw Exception(
+      _errorMessage(data, 'Gagal mengambil daftar pengajuan barang masuk.'),
+    );
+  }
+
+  // Membuat pengajuan barang masuk dari hasil OCR/RAG.
+  static Future<Map<String, dynamic>> createIncomingRequestFromOcr({
+    required int supplierId,
+    String? invoiceNumber,
+    String? invoiceDate,
+    String? notes,
+    required List<Map<String, dynamic>> items,
+  }) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/incoming-requests/from-ocr'),
+      headers: await _authHeaders(jsonContent: true),
+      body: jsonEncode({
+        'supplier_id': supplierId,
+        'invoice_number': invoiceNumber,
+        'invoice_date': invoiceDate,
+        'notes': notes ?? 'Pengajuan dari OCR/RAG',
+        'items': items,
+      }),
+    );
+
+    final data = _decodeResponse(response.body);
+
+    if (response.statusCode == 201 && data['success'] == true) {
+      return data;
+    }
+
+    throw Exception(
+      _errorMessage(data, 'Gagal membuat pengajuan barang masuk.'),
+    );
+  }
+
+  // Mencatat barang yang diterima.
+  static Future<Map<String, dynamic>> receiveIncomingGood({
+    required int incomingRequestItemId,
+    required int quantityReceived,
+    String? notes,
+  }) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/incoming-goods'),
+      headers: await _authHeaders(jsonContent: true),
+      body: jsonEncode({
+        'incoming_request_item_id': incomingRequestItemId,
+        'quantity_received': quantityReceived,
+        'notes': notes,
+      }),
+    );
+
+    final data = _decodeResponse(response.body);
+
+    if (response.statusCode == 201 && data['success'] == true) {
+      return data;
+    }
+
+    throw Exception(_errorMessage(data, 'Gagal mencatat penerimaan barang.'));
+  }
+
+  // Memvalidasi barang masuk.
+  static Future<Map<String, dynamic>> validateIncomingGood({
+    required int incomingGoodId,
+    required String status,
+    String? location,
+    String? notes,
+  }) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/incoming-validations'),
+      headers: await _authHeaders(jsonContent: true),
+      body: jsonEncode({
+        'incoming_good_id': incomingGoodId,
+        'status': status,
+        'location': location,
+        'notes': notes,
+      }),
+    );
+
+    final data = _decodeResponse(response.body);
+
+    if (response.statusCode == 201 && data['success'] == true) {
+      return data;
+    }
+
+    throw Exception(_errorMessage(data, 'Gagal memvalidasi barang masuk.'));
+  }
+
+  // ==========================================
+  // DASHBOARD
+  // ==========================================
+
+  // Mengambil data dashboard.
+  static Future<Map<String, dynamic>> getDashboard() async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/dashboard'),
+      headers: await _authHeaders(),
+    );
+
+    final data = _decodeResponse(response.body);
+
+    if (response.statusCode == 200 && data['success'] == true) {
+      return data;
+    }
+
+    throw Exception(_errorMessage(data, 'Gagal mengambil data dashboard.'));
   }
 }

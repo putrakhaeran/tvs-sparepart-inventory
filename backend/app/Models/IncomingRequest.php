@@ -14,6 +14,8 @@ class IncomingRequest extends Model
         'requested_by',
         'status',
         'notes',
+        'invoice_number',
+        'invoice_date',
     ];
 
     public function supplier(): BelongsTo

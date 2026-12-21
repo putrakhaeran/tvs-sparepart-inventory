@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\IncomingRequestController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\NewPasswordController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
@@ -40,6 +41,18 @@ Route::middleware('auth')->group(function () {
     Route::get('/sparepart', [SparepartController::class, 'index'])
         ->name('sparepart.index');
 
+    Route::get('/barang-masuk', [IncomingRequestController::class, 'index'])
+    ->name('incoming.index');
+
+    Route::get('/barang-masuk/upload-ocr', [IncomingRequestController::class, 'create'])
+    ->name('incoming.ocr.create');
+
+    Route::post('/barang-masuk/upload-ocr', [IncomingRequestController::class, 'extract'])
+    ->name('incoming.ocr.extract');
+
+    Route::post('/barang-masuk/konfirmasi-ocr', [IncomingRequestController::class, 'confirm'])
+    ->name('incoming.ocr.confirm');
+
     Route::get('/barang-keluar', [OutgoingRequestController::class, 'index'])
         ->name('outgoing.index');
 
@@ -51,4 +64,12 @@ Route::middleware('auth')->group(function () {
 
     Route::post('/barang-keluar/{outgoingRequest}/keluarkan', [OutgoingRequestController::class, 'issue'])
         ->name('outgoing.issue');
+
+    Route::post('/barang-masuk/penerimaan', [
+        IncomingRequestController::class, 'receive',
+    ])->name('incoming.receive');
+
+    Route::post('/barang-masuk/validasi', [
+        IncomingRequestController::class, 'validateReceipt',
+    ])->name('incoming.validate');
 });

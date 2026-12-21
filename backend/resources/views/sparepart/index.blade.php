@@ -150,20 +150,24 @@
                             <th>Nama Sparepart</th>
                             <th>Kategori</th>
                             <th>Satuan</th>
+                            <th>Stok</th>
                         </tr>
                     </thead>
                     <tbody>
                         @forelse ($spareparts ?? [] as $index => $item)
                             <tr>
                                 <td>{{ method_exists($spareparts, 'firstItem') ? $spareparts->firstItem() + $index : $index + 1 }}</td>
-                                <td><span class="code-badge">{{ $item->code ?? $item->part_code ?? '-' }}</span></td>
+                                <td><span class="code-badge">{{ $item->part_number ?? '-' }}</span></td>
                                 <td><strong>{{ $item->name ?? '-' }}</strong></td>
                                 <td>{{ $item->category?->name ?? $item->category ?? '-' }}</td>
                                 <td><span class="unit-pill">{{ $item->unit ?? '-' }}</span></td>
+                                <td>
+                                    <strong>{{ $item->inventories->sum('quantity') }} {{ $item->unit }}</strong>
+                                </td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="5" class="empty-row">
+                               <td colspan="6" class="empty-row">
                                     Belum ada data sparepart.
                                 </td>
                             </tr>
