@@ -9,14 +9,15 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class IncomingRequest extends Model
 {
     protected $fillable = [
-        'request_code',
-        'supplier_id',
-        'requested_by',
-        'status',
-        'notes',
-        'invoice_number',
-        'invoice_date',
-    ];
+    'request_code',
+    'supplier_id',
+    'supplier_name',
+    'requested_by',
+    'status',
+    'notes',
+    'invoice_number',
+    'invoice_date',
+];
 
     public function supplier(): BelongsTo
     {
