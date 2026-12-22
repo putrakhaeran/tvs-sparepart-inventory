@@ -194,7 +194,7 @@
 
                                 <td>{{ $req->created_at?->format('d M Y') ?? '-' }}</td>
 
-                                <td>{{ $req->supplier?->name ?? '-' }}</td>
+                                <td>{{ $req->supplier_name ?: ($req->supplier?->name ?? '-') }}</td>
 
                                 <td>
                                     <ul class="detail-list">
