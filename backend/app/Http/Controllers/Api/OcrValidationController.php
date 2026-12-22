@@ -69,6 +69,11 @@ class OcrValidationController extends Controller
     {
         set_time_limit(180);
 
+        \Illuminate\Support\Facades\Log::info('OCR_TIMEOUT_CHECK', [
+            'max_execution_time' => ini_get('max_execution_time'),
+            'controller' => __FILE__,
+        ]);
+
         if ($request->user()->role !== 'admin') {
             return response()->json([
                 'success' => false,
