@@ -97,6 +97,11 @@ class OcrValidationController extends Controller
                 );
 
             if ($response->failed()) {
+                \Illuminate\Support\Facades\Log::error('AI_OCR_FAILED', [
+                    'status' => $response->status(),
+                    'body' => mb_substr($response->body(), 0, 2000),
+                ]);
+
                 return response()->json([
                     'message' => 'Gagal memproses faktur melalui AI Service.',
                     'ai_service_response' => $response->json(),
