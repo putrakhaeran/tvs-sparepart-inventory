@@ -44,7 +44,8 @@ class IncomingRequestController extends Controller
         }
 
         $validated = $request->validate([
-            'supplier_id' => 'required|integer|exists:suppliers,id',
+            'supplier_id' => 'nullable|integer|exists:suppliers,id',
+            'supplier_name' => 'required_without:supplier_id|nullable|string|max:255',
             'invoice_number' => 'nullable|string|max:255',
             'invoice_date' => 'nullable|date_format:Y-m-d',
             'notes' => 'nullable|string',
@@ -56,10 +57,49 @@ class IncomingRequestController extends Controller
             'items.*.notes' => 'nullable|string',
         ]);
 
+        $invoiceNumber = trim($validated['invoice_number'] ?? '');
+        $supplierName = trim($validated['supplier_name'] ?? '');
+        $supplierId = $validated['supplier_id'] ?? null;
+
+        $normalize = function ($value) {
+            return Str::lower(Str::ascii(trim($value ?? '')));
+        };
+
+        if ($invoiceNumber !== '') {
+            $existingRequests = IncomingRequest::with('supplier')
+                ->whereRaw(
+                    'LOWER(TRIM(invoice_number)) = ?',
+                    [strtolower($invoiceNumber)]
+                )
+                ->get();
+
+            foreach ($existingRequests as $existing) {
+                $sameSupplier = false;
+
+                if ($supplierId !== null) {
+                    $sameSupplier = (int) $existing->supplier_id === (int) $supplierId;
+                } elseif ($supplierName !== '') {
+                    $existingName = $existing->supplier?->name
+                        ?? $existing->supplier_name;
+
+                    $sameSupplier = $normalize($existingName)
+                        === $normalize($supplierName);
+                }
+
+                if ($sameSupplier) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Nomor invoice sudah pernah diajukan untuk supplier ini.',
+                    ], 409);
+                }
+            }
+        }
+
         $incomingRequest = DB::transaction(function () use ($validated, $request) {
             $incomingRequest = IncomingRequest::create([
                 'request_code' => 'IN-' . Str::uuid(),
-                'supplier_id' => $validated['supplier_id'],
+                'supplier_id' => $validated['supplier_id'] ?? null,
+                'supplier_name' => $validated['supplier_name'] ?? null,
                 'requested_by' => $request->user()->id,
                 'invoice_number' => $validated['invoice_number'] ?? null,
                 'invoice_date' => $validated['invoice_date'] ?? null,
