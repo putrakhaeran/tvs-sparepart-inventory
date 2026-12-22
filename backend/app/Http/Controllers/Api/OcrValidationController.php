@@ -65,15 +65,17 @@ class OcrValidationController extends Controller
         ];
     }
 
-    public function extractInvoice(Request $request)
+        public function extractInvoice(Request $request)
     {
+        set_time_limit(180);
 
-            if ($request->user()->role !== 'admin') {
+        if ($request->user()->role !== 'admin') {
             return response()->json([
                 'success' => false,
                 'message' => 'Hanya admin yang dapat memproses faktur OCR.',
             ], 403);
         }
+
         $validated = $request->validate([
             'file' => 'required|image|mimes:jpeg,jpg,png,webp|max:10240',
         ]);
@@ -113,12 +115,10 @@ class OcrValidationController extends Controller
                 ->values()
                 ->all();
 
-           $ocrResult['database_validation'] = $this->checkSpareparts($codes);
+            $ocrResult['database_validation'] = $this->checkSpareparts($codes);
 
-            // Mengambil data sparepart dari database Railway
             $spareparts = Sparepart::with('category')->get();
 
-            // Mengirim hasil OCR dan data sparepart ke RAG
             $matchingResponse = Http::timeout(30)->post(
                 rtrim(config('services.ai_service.url'), '/') . '/api/ocr/match',
                 [
