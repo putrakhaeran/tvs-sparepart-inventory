@@ -80,8 +80,29 @@
 
             <h2>Detail Sparepart</h2>
 
-            <table style="width: 100%; border-collapse: collapse;">
+            @php
+                $matched = data_get($result, 'rag_matching.matched_items', []);
+                $suggested = data_get($result, 'rag_matching.suggested_items', []);
+                $unmatched = data_get($result, 'rag_matching.unmatched_items', []);
 
+                $allItems = array_merge($matched, $suggested, $unmatched);
+
+                // Tampilkan data asli OCR jika hasil pencocokan kosong.
+                if (empty($allItems)) {
+                    $allItems = collect(data_get($result, 'invoice.items', []))
+                        ->map(function ($invoiceItem) {
+                            return [
+                                'invoice_item' => $invoiceItem,
+                                'sparepart' => null,
+                                'status' => 'not_found',
+                            ];
+                        })
+                        ->values()
+                        ->all();
+                }
+            @endphp
+
+            <table style="width: 100%; border-collapse: collapse;">
                 <thead>
                     <tr>
                         <th>Kode</th>
@@ -95,15 +116,33 @@
                 </thead>
 
                 <tbody>
-                    @foreach (data_get($result, 'rag_matching.matched_items', []) as $item)
+                    @forelse ($allItems as $item)
+                        @php
+                            $status = data_get($item, 'status', 'not_found');
+
+                            $statusLabel = match ($status) {
+                                'matched' => 'Matched',
+                                'suggested' => 'Suggested',
+                                'code_missing' => 'Kode Tidak Terbaca',
+                                'ambiguous' => 'Ambiguous',
+                                default => 'Unmatched',
+                            };
+
+                            $statusColor = match ($status) {
+                                'matched' => '#22c55e',
+                                'suggested' => '#eab308',
+                                default => '#ef4444',
+                            };
+                        @endphp
+
                         <tr>
-                            <td>{{ data_get($item, 'invoice_item.code') }}</td>
+                            <td>{{ data_get($item, 'invoice_item.code') ?: '-' }}</td>
 
-                            <td>{{ data_get($item, 'invoice_item.name') }}</td>
+                            <td>{{ data_get($item, 'invoice_item.name') ?: '-' }}</td>
 
-                            <td>{{ data_get($item, 'sparepart.name') }}</td>
+                            <td>{{ data_get($item, 'sparepart.name') ?: '-' }}</td>
 
-                            <td>{{ data_get($item, 'invoice_item.quantity') }}</td>
+                            <td>{{ data_get($item, 'invoice_item.quantity', 0) }}</td>
 
                             <td>
                                 Rp{{ number_format(data_get($item, 'invoice_item.unit_price', 0), 0, ',', '.') }}
@@ -113,13 +152,16 @@
                                 Rp{{ number_format(data_get($item, 'invoice_item.subtotal', 0), 0, ',', '.') }}
                             </td>
 
-                            <td style="color: #22c55e;">
-                                Matched
+                            <td style="color: {{ $statusColor }}; font-weight: bold;">
+                                {{ $statusLabel }}
                             </td>
                         </tr>
-                    @endforeach
+                    @empty
+                        <tr>
+                            <td colspan="7">Tidak ada item hasil OCR.</td>
+                        </tr>
+                    @endforelse
                 </tbody>
-
             </table>
 
         </section>
@@ -132,22 +174,14 @@
 
                 @csrf
 
-                <label for="supplier_id">Supplier</label>
+                <p>
+                    <strong>Supplier:</strong>
+                    {{ data_get($result, 'invoice.supplier', '-') }}
+                </p>
 
-                <select name="supplier_id" id="supplier_id" required>
-
-                    <option value="">Pilih Supplier</option>
-
-                    @foreach ($suppliers as $supplier)
-                        <option value="{{ $supplier->id }}"
-                            @selected(
-                                old('supplier_id', $matchedSupplier?->id) == $supplier->id
-                            )>
-                            {{ $supplier->name }}
-                        </option>
-                    @endforeach
-
-                </select>
+                <p style="color: var(--text-secondary);">
+                    Nama supplier otomatis diambil dari hasil OCR faktur.
+                </p>
 
                 <div style="margin-top: 1rem;">
                     <button type="submit">
