@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'widgets/stat_card.dart';
+import '../../services/api.service.dart';
 
 class _MetricItem {
   final String label;
@@ -29,50 +30,91 @@ class _DashboardPageState extends State<DashboardPage> {
   String _searchQuery = '';
   String _activeMenu = 'Dashboard';
 
-  static const List<_MetricItem> _metrics = [
-    _MetricItem(
-      label: 'BARANG MASUK',
-      value: '0',
-      subtitle: 'Total transaksi',
-      icon: Icons.inventory_2_outlined,
-      badgeColor: Color(0xFF10B981),
-    ),
-    _MetricItem(
-      label: 'BARANG KELUAR',
-      value: '0',
-      subtitle: 'Total transaksi',
-      icon: Icons.shopping_cart_outlined,
-      badgeColor: Color(0xFF3B82F6),
-    ),
-    _MetricItem(
-      label: 'DISTRIBUSI AKTIF',
-      value: '0',
-      subtitle: 'Sedang berjalan',
-      icon: Icons.local_shipping_outlined,
-      badgeColor: Color(0xFFF59E0B),
-    ),
-    _MetricItem(
-      label: 'STOK KRITIS',
-      value: '0',
-      subtitle: 'Perlu restock',
-      icon: Icons.warning_amber_rounded,
-      badgeColor: Color(0xFFEF4444),
-    ),
-    _MetricItem(
-      label: 'CABANG AKTIF',
-      value: '0',
-      subtitle: 'Jaringan dealer',
-      icon: Icons.apartment_outlined,
-      badgeColor: Color(0xFFF43F5E),
-    ),
-    _MetricItem(
-      label: 'TOTAL STOK',
-      value: '0',
-      subtitle: 'Semua sparepart',
-      icon: Icons.all_inbox_outlined,
-      badgeColor: Color(0xFFEF4444),
-    ),
-  ];
+  Map<String, dynamic> _dashboardMetrics = {};
+bool _isLoading = true;
+String? _dashboardError;
+
+@override
+void initState() {
+  super.initState();
+  _loadDashboard();
+}
+
+Future<void> _loadDashboard() async {
+  setState(() {
+    _isLoading = true;
+    _dashboardError = null;
+  });
+
+  try {
+    final response = await ApiService.getDashboard();
+
+    if (!mounted) return;
+
+    setState(() {
+      _dashboardMetrics = Map<String, dynamic>.from(
+        response['metrics'] ?? {},
+      );
+      _isLoading = false;
+    });
+  } catch (e) {
+    if (!mounted) return;
+
+    setState(() {
+      _isLoading = false;
+      _dashboardError = e.toString();
+    });
+  }
+}
+
+String _metricValue(String key) {
+  return _dashboardMetrics[key]?.toString() ?? '0';
+}
+
+  List<_MetricItem> get _metrics => [
+  _MetricItem(
+    label: 'BARANG MASUK',
+    value: _metricValue('incomingGoodsCount'),
+    subtitle: 'Total penerimaan',
+    icon: Icons.inventory_2_outlined,
+    badgeColor: const Color(0xFF10B981),
+  ),
+  _MetricItem(
+    label: 'BARANG KELUAR',
+    value: _metricValue('outgoingRequestsCount'),
+    subtitle: 'Total pengajuan keluar',
+    icon: Icons.shopping_cart_outlined,
+    badgeColor: const Color(0xFF3B82F6),
+  ),
+  _MetricItem(
+    label: 'PENGAJUAN KELUAR PENDING',
+    value: _metricValue('pendingOutgoingCount'),
+    subtitle: 'Menunggu validasi',
+    icon: Icons.local_shipping_outlined,
+    badgeColor: const Color(0xFFF59E0B),
+  ),
+  _MetricItem(
+    label: 'STOK KRITIS',
+    value: _metricValue('lowStockCount'),
+    subtitle: 'Perlu restock',
+    icon: Icons.warning_amber_rounded,
+    badgeColor: const Color(0xFFEF4444),
+  ),
+  _MetricItem(
+    label: 'TOTAL JENIS SPAREPART',
+    value: _metricValue('totalSparepartTypes'),
+    subtitle: 'Jumlah master sparepart',
+    icon: Icons.category_outlined,
+    badgeColor: const Color(0xFFF43F5E),
+  ),
+  _MetricItem(
+    label: 'TOTAL STOK',
+    value: _metricValue('totalStock'),
+    subtitle: 'Semua sparepart',
+    icon: Icons.all_inbox_outlined,
+    badgeColor: const Color(0xFFEF4444),
+  ),
+];
 
   @override
   void dispose() {
@@ -130,6 +172,36 @@ class _DashboardPageState extends State<DashboardPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (_isLoading) {
+  return const Scaffold(
+    backgroundColor: Color(0xFF090E1A),
+    body: Center(
+      child: CircularProgressIndicator(),
+    ),
+  );
+}
+
+if (_dashboardError != null) {
+  return Scaffold(
+    backgroundColor: const Color(0xFF090E1A),
+    body: Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text(
+            'Gagal mengambil dashboard Railway',
+            style: TextStyle(color: Colors.white),
+          ),
+          const SizedBox(height: 12),
+          ElevatedButton(
+            onPressed: _loadDashboard,
+            child: const Text('Coba Lagi'),
+          ),
+        ],
+      ),
+    ),
+  );
+}
     final filteredMetrics = _metrics.where((item) {
       final q = _searchQuery.trim().toLowerCase();
       if (q.isEmpty) return true;
@@ -190,33 +262,26 @@ class _DashboardPageState extends State<DashboardPage> {
           ],
         ),
         actions: [
-          Stack(
-            alignment: Alignment.center,
-            children: [
-              IconButton(
-                icon: const Icon(Icons.notifications_none_rounded),
-                onPressed: () {},
-              ),
-              Positioned(
-                top: 10,
-                right: 10,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFEF4444),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Text(
-                    '4',
-                    style: TextStyle(
-                      fontSize: 9,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
+          IconButton(
+            icon: const Icon(Icons.notifications_none_rounded),
+            tooltip: 'Notifikasi pengajuan',
+            onPressed: () {
+              final pending = int.tryParse(
+                _metricValue('pendingRequestsCount'),
+              ) ?? 0;
+
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  backgroundColor: const Color(0xFF101826),
+                  content: Text(
+                    pending == 0
+                        ? 'Tidak ada pengajuan menunggu validasi.'
+                        : '$pending pengajuan menunggu validasi.',
+                    style: const TextStyle(color: Colors.white),
                   ),
                 ),
-              ),
-            ],
+              );
+            },
           ),
           const Padding(
             padding: EdgeInsets.only(right: 12),

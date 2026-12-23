@@ -52,29 +52,44 @@
 
         <section style="padding: 1.25rem; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--bg-card);">
 
-            <h2>Hasil Validasi</h2>
+        <h2>Hasil Validasi</h2>
 
-            <p>
-                <strong>Validasi Faktur:</strong>
-                {{ data_get($result, 'validation.is_valid') ? 'Valid' : 'Tidak Valid' }}
-            </p>
+        @php
+            $categoryMatched = 0;
+            $categoryUnmatched = 0;
 
-            <p>
-                <strong>Sparepart Cocok:</strong>
-                {{ data_get($result, 'rag_matching.total_matched', 0) }}
-            </p>
+            foreach (data_get($result, 'invoice.items', []) as $invoiceItem) {
+                $name = mb_strtolower(trim((string) data_get($invoiceItem, 'name', '')));
 
-            <p>
-                <strong>Suggested:</strong>
-                {{ data_get($result, 'rag_matching.total_suggested', 0) }}
-            </p>
+                $found = $categories->contains(function ($category) use ($name) {
+                    $categoryName = mb_strtolower(trim($category->name));
 
-            <p>
-                <strong>Unmatched:</strong>
-                {{ data_get($result, 'rag_matching.total_unmatched', 0) }}
-            </p>
+                    return $categoryName !== '' &&
+                        str_contains($name, $categoryName);
+                });
 
-        </section>
+                if ($found) {
+                    $categoryMatched++;
+                } else {
+                    $categoryUnmatched++;
+                }
+            }
+        @endphp
+
+        <p>
+            <strong>Validasi Faktur:</strong>
+            {{ data_get($result, 'validation.is_valid') ? 'Valid' : 'Tidak Valid' }}
+        </p>
+
+        <p style="color: #22c55e;">
+            <strong>Matched:</strong> {{ $categoryMatched }}
+        </p>
+
+        <p style="color: #ef4444;">
+            <strong>Unmatched:</strong> {{ $categoryUnmatched }}
+        </p>
+
+    </section>
 
         <section style="padding: 1.25rem; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--bg-card); overflow-x: auto;">
 
@@ -107,40 +122,40 @@
                     <tr>
                         <th>Kode</th>
                         <th>Nama Faktur</th>
-                        <th>Nama Database</th>
                         <th>Jumlah</th>
                         <th>Harga Satuan</th>
                         <th>Subtotal</th>
                         <th>Status</th>
+                        <th>Kategori</th>
                     </tr>
                 </thead>
 
                 <tbody>
-                    @forelse ($allItems as $item)
+                    @forelse ($allItems as $index => $item)
                         @php
-                            $status = data_get($item, 'status', 'not_found');
+                            $ocrName = mb_strtolower(
+                                trim((string) data_get($item, 'invoice_item.name', ''))
+                            );
 
-                            $statusLabel = match ($status) {
-                                'matched' => 'Matched',
-                                'suggested' => 'Suggested',
-                                'code_missing' => 'Kode Tidak Terbaca',
-                                'ambiguous' => 'Ambiguous',
-                                default => 'Unmatched',
-                            };
+                            $matchedCategory = $categories
+                                ->sortByDesc(fn ($c) => mb_strlen($c->name))
+                                ->first(function ($c) use ($ocrName) {
+                                    $name = mb_strtolower(trim($c->name));
 
-                            $statusColor = match ($status) {
-                                'matched' => '#22c55e',
-                                'suggested' => '#eab308',
-                                default => '#ef4444',
-                            };
+                                    return $name !== '' && str_contains($ocrName, $name);
+                                });
+
+                            $categoryName = $matchedCategory?->name ?? 'Tidak ditemukan';
+
+                            $statusLabel = $matchedCategory ? 'Matched' : 'Unmatched';
+
+                            $statusColor = $matchedCategory ? '#22c55e' : '#ef4444';
                         @endphp
 
                         <tr>
                             <td>{{ data_get($item, 'invoice_item.code') ?: '-' }}</td>
 
                             <td>{{ data_get($item, 'invoice_item.name') ?: '-' }}</td>
-
-                            <td>{{ data_get($item, 'sparepart.name') ?: '-' }}</td>
 
                             <td>{{ data_get($item, 'invoice_item.quantity', 0) }}</td>
 
@@ -152,10 +167,15 @@
                                 Rp{{ number_format(data_get($item, 'invoice_item.subtotal', 0), 0, ',', '.') }}
                             </td>
 
-                            <td style="color: {{ $statusColor }}; font-weight: bold;">
-                                {{ $statusLabel }}
+                            <td>
+                                <span style="color: {{ $statusColor }}; font-weight: bold;">
+                                    {{ $statusLabel }}
+                                </span>
                             </td>
+
+                            <td>{{ $categoryName }}</td>
                         </tr>
+
                     @empty
                         <tr>
                             <td colspan="7">Tidak ada item hasil OCR.</td>
@@ -170,7 +190,9 @@
 
             <h2>Konfirmasi Pengajuan</h2>
 
-            <form action="{{ route('incoming.ocr.confirm') }}" method="POST">
+            <form id="ocr-confirm-form"
+            action="{{ route('incoming.ocr.confirm') }}"
+            method="POST">
 
                 @csrf
 

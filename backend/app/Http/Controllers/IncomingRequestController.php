@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\IncomingRequest;
-use App\Models\Supplier;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -56,125 +55,227 @@ class IncomingRequestController extends Controller
 
         $request->session()->put('incoming_ocr', $result);
 
-        $suppliers = Supplier::orderBy('name')->get();
-
-        $matchedSupplier = $suppliers->first(function ($supplier) use ($result) {
-            return mb_strtolower(trim($supplier->name)) ===
-                mb_strtolower(trim(data_get($result, 'invoice.supplier', '')));
-        });
+       $categories = \App\Models\SparepartCategory::orderBy('name')->get();
 
         return view('incoming.review-ocr', [
             'result' => $result,
-            'suppliers' => $suppliers,
-            'matchedSupplier' => $matchedSupplier,
+            'categories' => $categories,
         ]);
+    }
+
+        private function findCategoryId(string $name, $categories): ?int
+    {
+        $name = mb_strtolower(trim($name));
+
+        $category = $categories
+            ->sortByDesc(fn ($item) => mb_strlen($item->name))
+            ->first(function ($item) use ($name) {
+                $categoryName = mb_strtolower(trim($item->name));
+
+                return $categoryName !== '' &&
+                    str_contains($name, $categoryName);
+            });
+
+        return $category?->id;
     }
 
     public function confirm(Request $request)
     {
-        abort_unless($request->user()->role === 'admin', 403);
+    abort_unless($request->user()->role === 'admin', 403);
 
-        $result = $request->session()->get('incoming_ocr');
+    $result = $request->session()->get('incoming_ocr');
 
-        if (!$result) {
-            return redirect()
-                ->route('incoming.ocr.create')
-                ->withErrors([
-                    'file' => 'Hasil OCR tidak tersedia. Unggah ulang faktur.',
-                ]);
-        }
-
-        $request->validate([
-            'supplier_id' => 'required|integer|exists:suppliers,id',
-        ]);
-
-        if (!data_get($result, 'validation.is_valid', false) ||
-            data_get($result, 'rag_matching.total_suggested', 0) > 0 ||
-            data_get($result, 'rag_matching.total_unmatched', 0) > 0) {
-            return back()->withErrors([
-                'ocr' => 'Hasil OCR belum valid atau masih ada barang yang belum cocok.',
+    if (!$result) {
+        return redirect()
+            ->route('incoming.ocr.create')
+            ->withErrors([
+                'file' => 'Hasil OCR tidak tersedia. Unggah ulang faktur.',
             ]);
-        }
+    }
 
-        $items = collect(data_get($result, 'rag_matching.matched_items', []))
-            ->map(function ($item) {
-                return [
-                    'sparepart_id' => data_get($item, 'sparepart.id'),
+    $supplierName = trim((string) data_get($result, 'invoice.supplier', ''));
+
+    $categories = \App\Models\SparepartCategory::orderBy('name')->get();
+
+    $showError = function ($message) use ($result, $categories) {
+        return response()->view('incoming.review-ocr', [
+            'result' => $result,
+            'categories' => $categories,
+            'errors' => new \Illuminate\Support\ViewErrorBag(
+            ),
+        ])->withErrors(['ocr' => $message]);
+    };
+
+    if ($supplierName === '') {
+        return $showError('Nama supplier tidak terbaca dari faktur.');
+    }
+
+    if (!data_get($result, 'validation.is_valid', false)) {
+        return $showError('Hasil OCR belum valid. Periksa kembali faktur.');
+    }
+
+    if (data_get($result, 'rag_matching.total_suggested', 0) > 0) {
+        return $showError('Masih ada sparepart yang memerlukan pencocokan.');
+    }
+
+    $matched = collect(data_get($result, 'rag_matching.matched_items', []));
+    $unmatched = collect(data_get($result, 'rag_matching.unmatched_items', []));
+
+    $allItems = $matched->concat(
+        collect(data_get($result, 'rag_matching.suggested_items', []))
+    )->concat($unmatched)->values();
+
+    if ($allItems->isEmpty()) {
+        return $showError('Tidak ada barang yang dapat diajukan.');
+    }
+
+        $categoryIds = [];
+
+    foreach ($allItems as $index => $item) {
+        if (data_get($item, 'status') === 'not_found') {
+            $name = (string) data_get($item, 'invoice_item.name', '');
+
+            $categoryIds[$index] = $this->findCategoryId(
+                $name,
+                $categories
+            );
+        }
+    }
+
+    foreach ($allItems as $index => $item) {
+        $status = data_get($item, 'status');
+
+        if ($unmatched->contains($item)) {
+            if ($status !== 'not_found') {
+                return $showError(
+                    'Ada barang yang belum dapat dicocokkan. Periksa hasil OCR.'
+                );
+            }
+
+            if (!isset($categoryIds[$index]) ||
+                !$categories->contains('id', $categoryIds[$index])) {
+                return $showError('Kategori sparepart tidak ditemukan di database.');
+            }
+
+            $code = trim((string) data_get($item, 'invoice_item.code', ''));
+            $name = trim((string) data_get($item, 'invoice_item.name', ''));
+
+            if ($code === '' || $name === '') {
+                return $showError('Kode atau nama sparepart baru tidak terbaca.');
+            }
+        }
+    }
+
+    $invoiceDate = null;
+    $dateText = data_get($result, 'invoice.date');
+
+    if ($dateText) {
+        $months = [
+            'Januari' => 'January',
+            'Februari' => 'February',
+            'Maret' => 'March',
+            'April' => 'April',
+            'Mei' => 'May',
+            'Juni' => 'June',
+            'Juli' => 'July',
+            'Agustus' => 'August',
+            'September' => 'September',
+            'Oktober' => 'October',
+            'November' => 'November',
+            'Desember' => 'December',
+        ];
+
+        $normalizedDate = str_ireplace(
+            array_keys($months),
+            array_values($months),
+            $dateText
+        );
+
+        try {
+            $invoiceDate = \Carbon\Carbon::createFromFormat(
+                '!d F Y',
+                $normalizedDate
+            )->format('Y-m-d');
+        } catch (\Exception $e) {
+            return $showError('Format tanggal faktur tidak valid.');
+        }
+    }
+
+    try {
+        \Illuminate\Support\Facades\DB::transaction(function () use (
+            $request, $result, $supplierName, $allItems,
+            $unmatched, $categoryIds, $invoiceDate
+        ) {
+            $items = [];
+
+            foreach ($allItems as $index => $item) {
+                $sparepartId = data_get($item, 'sparepart.id');
+
+                if ($unmatched->contains($item)) {
+                    $code = trim((string) data_get($item, 'invoice_item.code'));
+                    $name = trim((string) data_get($item, 'invoice_item.name'));
+
+                    $existing = \App\Models\Sparepart::where(
+                        'part_number', $code
+                    )->first();
+
+                    if ($existing) {
+                        throw \Illuminate\Validation\ValidationException::withMessages([
+                            'ocr' => "Kode {$code} sudah terdaftar. Ulangi OCR untuk mencocokkan data.",
+                        ]);
+                    }
+
+                    $sparepart = \App\Models\Sparepart::create([
+                        'category_id' => $categoryIds[$index],
+                        'part_number' => $code,
+                        'name' => $name,
+                        'unit' => 'Pcs',
+                    ]);
+
+                    $sparepartId = $sparepart->id;
+                }
+
+                $items[] = [
+                    'sparepart_id' => $sparepartId,
                     'quantity_requested' => data_get($item, 'invoice_item.quantity'),
                     'unit_price' => data_get($item, 'invoice_item.unit_price'),
                 ];
-            })
-            ->values()
-            ->all();
+            }
 
-        if (count($items) === 0) {
-            return back()->withErrors([
-                'ocr' => 'Tidak ada sparepart yang cocok untuk diajukan.',
+            $request->merge([
+                'supplier_id' => null,
+                'supplier_name' => $supplierName,
+                'invoice_number' => data_get($result, 'invoice.invoice_number'),
+                'invoice_date' => $invoiceDate,
+                'items' => $items,
+                'notes' => 'Pengajuan dari OCR/RAG',
             ]);
-        }
 
-        $invoiceDate = null;
-        $dateText = data_get($result, 'invoice.date');
-
-        if ($dateText) {
-            $months = [
-                'Januari' => 'January',
-                'Februari' => 'February',
-                'Maret' => 'March',
-                'April' => 'April',
-                'Mei' => 'May',
-                'Juni' => 'June',
-                'Juli' => 'July',
-                'Agustus' => 'August',
-                'September' => 'September',
-                'Oktober' => 'October',
-                'November' => 'November',
-                'Desember' => 'December',
-            ];
-
-            $normalizedDate = str_ireplace(
-                array_keys($months),
-                array_values($months),
-                $dateText
+            $apiController = app(
+                \App\Http\Controllers\Api\IncomingRequestController::class
             );
 
-            try {
-                $invoiceDate = \Carbon\Carbon::createFromFormat(
-                    '!d F Y',
-                    $normalizedDate
-                )->format('Y-m-d');
-            } catch (\Exception $e) {
-                return back()->withErrors([
-                    'ocr' => 'Format tanggal faktur tidak valid.',
+            $response = $apiController->store($request);
+
+            if ($response->getStatusCode() !== 201) {
+                $apiResult = $response->getData(true);
+
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'ocr' => $apiResult['message']
+                        ?? 'Pengajuan gagal disimpan.',
                 ]);
             }
-        }
-
-        $request->merge([
-            'invoice_number' => data_get($result, 'invoice.invoice_number'),
-            'invoice_date' => $invoiceDate,
-            'items' => $items,
-            'notes' => 'Pengajuan dari OCR/RAG',
-        ]);
-
-        $apiController = app(
-            \App\Http\Controllers\Api\IncomingRequestController::class
-        );
-
-        $response = $apiController->store($request);
-
-        if ($response->getStatusCode() !== 201) {
-            return back()->withErrors([
-                'ocr' => 'Pengajuan gagal disimpan.',
-            ]);
-        }
-
-        $request->session()->forget('incoming_ocr');
-
-        return redirect()
-            ->route('incoming.index')
-            ->with('success', 'Pengajuan barang masuk berhasil disimpan.');
+        });
+    } catch (\Illuminate\Validation\ValidationException $e) {
+        return $showError(implode(' ', $e->validator->errors()->all()));
     }
+
+    $request->session()->forget('incoming_ocr');
+
+    return redirect()
+        ->route('incoming.index')
+        ->with('success', 'Pengajuan barang masuk berhasil disimpan.');
+}
 
         public function receive(Request $request)
     {
