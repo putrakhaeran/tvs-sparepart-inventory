@@ -41,6 +41,11 @@ Route::middleware('auth')->group(function () {
     Route::get('/sparepart', [SparepartController::class, 'index'])
         ->name('sparepart.index');
 
+    Route::post('/sparepart/kategori', [
+    SparepartController::class,
+        'storeCategory',
+    ])->name('sparepart.category.store');
+
     Route::get('/barang-masuk', [IncomingRequestController::class, 'index'])
     ->name('incoming.index');
 
