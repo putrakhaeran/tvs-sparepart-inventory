@@ -56,3 +56,10 @@ machine-learning/uploads/*
 # Local backup files
 *.backup.php
 *.bak
+
+# Local backup files
+/backend/app/Http/Controllers/Api/IncomingRequestController_backup.php
+/backend/app/Http/Controllers/Api/OcrValidationController_backup.php
+/backend/app/Http/Controllers/IncomingRequestController_backup.php
+/mobile/lib/features/barang_masuk/barang_masuk_page_before_ocr.dart
+
