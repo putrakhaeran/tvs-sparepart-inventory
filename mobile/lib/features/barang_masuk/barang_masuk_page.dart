@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../services/api.service.dart';
 
 class _InboundItem {
+  final String invoiceNumber;
+  final String invoiceDate;
+  final int actualStock;
   final String code;
   final String itemName;
   final String supplier;
@@ -29,6 +33,9 @@ class _InboundItem {
     this.incomingRequestItemId = 0,
     this.incomingGoodId,
     this.quantityRequested = 0,
+    this.invoiceNumber = '-',
+    this.invoiceDate = '-',
+    this.actualStock = 0,
   });
 }
 
@@ -43,12 +50,19 @@ class _BarangMasukPageState extends State<BarangMasukPage> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
   String _selectedDate = 'Semua Tanggal';
+  List<String> _dateOptions = ['Semua Tanggal'];
   String _selectedSupplier = 'Semua Supplier';
   String _selectedStatus = 'Semua Status';
   int _currentPage = 1;
   static const int _pageSize = 3;
 
   final List<_InboundItem> _items = [];
+
+  int _incomingToday = 0;
+  int _totalIncoming = 0;
+  int _totalSuppliers = 0;
+  List<String> _supplierOptions = ['Semua Supplier'];
+  int _pendingValidation = 0;
 
   bool _isLoading = false;
   String? _loadError;
@@ -70,14 +84,75 @@ class _BarangMasukPageState extends State<BarangMasukPage> {
 
       final List<_InboundItem> loadedItems = [];
 
+      int incomingToday = 0;
+      int totalIncoming = 0;
+      int pendingValidation = 0;
+
+      final Set<String> suppliers = {};
+      final today = DateTime.now();
+
       for (final request in requests) {
         final supplierData = request['supplier'] is Map
             ? Map<String, dynamic>.from(request['supplier'])
             : <String, dynamic>{};
 
-        final supplierName = supplierData['name']?.toString() ?? '-';
+        final supplierName =
+            request['supplier_name']?.toString().trim().isNotEmpty == true
+                ? request['supplier_name'].toString().trim()
+                : supplierData['name']?.toString().trim() ?? '';
+
+        if (supplierName.isNotEmpty) {
+          suppliers.add(supplierName);
+        }
+
+        final rawItems = request['items'] as List? ?? [];
+
+        for (final rawItem in rawItems) {
+          final item = Map<String, dynamic>.from(rawItem);
+          final incomingGoods = item['incoming_goods'] as List? ?? [];
+
+          for (final rawGood in incomingGoods) {
+            final good = Map<String, dynamic>.from(rawGood);
+
+            totalIncoming++;
+
+            final receivedAt = DateTime.tryParse(
+              good['received_at']?.toString() ?? '',
+            );
+
+            if (receivedAt != null &&
+                receivedAt.year == today.year &&
+                receivedAt.month == today.month &&
+                receivedAt.day == today.day) {
+              incomingToday++;
+            }
+
+            final validations = good['validations'] as List? ?? [];
+
+            if (validations.isEmpty) {
+              pendingValidation++;
+            }
+          }
+        }
+      }
+
+      for (final request in requests) {
+        final supplierData = request['supplier'] is Map
+            ? Map<String, dynamic>.from(request['supplier'])
+            : <String, dynamic>{};
+
+        final supplierName =
+        request['supplier_name']?.toString().trim().isNotEmpty == true
+            ? request['supplier_name'].toString()
+            : supplierData['name']?.toString() ?? '-';
 
         final requestCode = request['request_code']?.toString() ?? '-';
+        final invoiceNumber =
+            request['invoice_number']?.toString().trim() ?? '-';
+
+        final invoiceDate = _formatApiDate(
+          request['invoice_date']?.toString(),
+        );
 
         final requestStatus = request['status']?.toString() ?? 'pending';
 
@@ -90,7 +165,17 @@ class _BarangMasukPageState extends State<BarangMasukPage> {
               ? Map<String, dynamic>.from(item['sparepart'])
               : <String, dynamic>{};
 
-          final incomingGoods = (item['incomingGoods'] as List? ?? [])
+          final inventories = sparepart['inventories'] as List? ?? [];
+
+          int actualStock = 0;
+
+          for (final inventory in inventories) {
+            actualStock += int.tryParse(
+              inventory['quantity'].toString(),
+            ) ?? 0;
+          }
+
+          final incomingGoods = (item['incoming_goods'] as List? ?? [])
               .map((e) => Map<String, dynamic>.from(e))
               .toList();
 
@@ -140,6 +225,9 @@ class _BarangMasukPageState extends State<BarangMasukPage> {
 
           loadedItems.add(
             _InboundItem(
+              actualStock: actualStock,
+              invoiceNumber: invoiceNumber,
+              invoiceDate: invoiceDate,
               code: sparepart['part_number']?.toString() ?? '-',
               itemName: sparepart['name']?.toString() ?? '-',
               supplier: supplierName,
@@ -164,6 +252,49 @@ class _BarangMasukPageState extends State<BarangMasukPage> {
         _items
           ..clear()
           ..addAll(loadedItems);
+
+        _incomingToday = incomingToday;
+        _totalIncoming = totalIncoming;
+        _totalSuppliers = suppliers.length;
+        final dates = loadedItems
+            .map((item) => item.updatedAt)
+            .where((date) => date != '-')
+            .toSet()
+            .toList()
+          ..sort((a, b) {
+            final partsA = a.split('-');
+            final partsB = b.split('-');
+
+            if (partsA.length != 3 || partsB.length != 3) {
+              return b.compareTo(a);
+            }
+
+            final dateA = DateTime.tryParse(
+              '${partsA[2]}-${partsA[1]}-${partsA[0]}',
+            );
+            final dateB = DateTime.tryParse(
+              '${partsB[2]}-${partsB[1]}-${partsB[0]}',
+            );
+
+            if (dateA == null || dateB == null) return 0;
+
+            return dateB.compareTo(dateA);
+          });
+
+        _dateOptions = ['Semua Tanggal', ...dates];
+
+        if (!_dateOptions.contains(_selectedDate)) {
+          _selectedDate = 'Semua Tanggal';
+        }
+        _supplierOptions = [
+          'Semua Supplier',
+          ...suppliers.toList()..sort(),
+        ];
+
+        if (!_supplierOptions.contains(_selectedSupplier)) {
+          _selectedSupplier = 'Semua Supplier';
+        }
+        _pendingValidation = pendingValidation;
 
         _isLoading = false;
         _currentPage = 1;
@@ -212,6 +343,7 @@ class _BarangMasukPageState extends State<BarangMasukPage> {
     return _items.where((item) {
       final matchQuery =
           q.isEmpty ||
+          item.invoiceNumber.toLowerCase().contains(q) ||
           item.code.toLowerCase().contains(q) ||
           item.itemName.toLowerCase().contains(q) ||
           item.supplier.toLowerCase().contains(q) ||
@@ -267,131 +399,124 @@ class _BarangMasukPageState extends State<BarangMasukPage> {
   }
 
   Future<void> _showReceiveDialog(_InboundItem item) async {
-  final quantity = await showDialog<int>(
-    context: context,
-    builder: (ctx) => _ReceiveQuantityDialog(
-      item: item,
-    ),
-  );
-
-  if (!mounted || quantity == null) return;
-
-  try {
-    await ApiService.receiveIncomingGood(
-      incomingRequestItemId: item.incomingRequestItemId,
-      quantityReceived: quantity,
+    final quantity = await showDialog<int>(
+      context: context,
+      builder: (ctx) => _ReceiveQuantityDialog(item: item),
     );
 
-    if (!mounted) return;
+    if (!mounted || quantity == null) return;
 
-    await _loadIncomingRequests();
+    try {
+      await ApiService.receiveIncomingGood(
+        incomingRequestItemId: item.incomingRequestItemId,
+        quantityReceived: quantity,
+      );
 
-    if (!mounted) return;
+      if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Penerimaan berhasil dicatat. Menunggu validasi.'),
-        backgroundColor: Color(0xFF10B981),
-      ),
-    );
-  } catch (e) {
-    if (!mounted) return;
+      await _loadIncomingRequests();
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Gagal mencatat penerimaan: $e'),
-        backgroundColor: const Color(0xFFEF4444),
-      ),
-    );
-  }
-}
+      if (!mounted) return;
 
-Future<void> _confirmValidation(
-  _InboundItem item,
-  String status,
-) async {
-  final isApproved = status == 'approved';
-
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      backgroundColor: const Color(0xFF090E1A),
-      title: Text(
-        isApproved ? 'Konfirmasi Approve' : 'Konfirmasi Reject',
-        style: const TextStyle(color: Colors.white),
-      ),
-      content: Text(
-        isApproved
-            ? 'Apakah kamu yakin ingin menyetujui penerimaan ini? Stok akan bertambah.'
-            : 'Apakah kamu yakin ingin menolak penerimaan ini? Stok tidak akan berubah.',
-        style: const TextStyle(color: Colors.white70),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, false),
-          child: const Text('Batal'),
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Penerimaan berhasil dicatat. Menunggu validasi.'),
+          backgroundColor: Color(0xFF10B981),
         ),
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, true),
-          child: Text(
-            isApproved ? 'Ya, Approve' : 'Ya, Reject',
-            style: TextStyle(
-              color: isApproved
-                  ? const Color(0xFF10B981)
-                  : const Color(0xFFEF4444),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal mencatat penerimaan: $e'),
+          backgroundColor: const Color(0xFFEF4444),
+        ),
+      );
+    }
+  }
+
+  Future<void> _confirmValidation(_InboundItem item, String status) async {
+    final isApproved = status == 'approved';
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF090E1A),
+        title: Text(
+          isApproved ? 'Konfirmasi Approve' : 'Konfirmasi Reject',
+          style: const TextStyle(color: Colors.white),
+        ),
+        content: Text(
+          isApproved
+              ? 'Apakah kamu yakin ingin menyetujui penerimaan ini? Stok akan bertambah.'
+              : 'Apakah kamu yakin ingin menolak penerimaan ini? Stok tidak akan berubah.',
+          style: const TextStyle(color: Colors.white70),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(
+              isApproved ? 'Ya, Approve' : 'Ya, Reject',
+              style: TextStyle(
+                color: isApproved
+                    ? const Color(0xFF10B981)
+                    : const Color(0xFFEF4444),
+              ),
             ),
           ),
-        ),
-      ],
-    ),
-  );
-
-  if (!mounted || confirmed != true) return;
-
-  await _validateIncoming(item, status);
-}
-
-Future<void> _validateIncoming(
-  _InboundItem item,
-  String status,
-) async {
-  final id = item.incomingGoodId;
-
-  if (id == null) return;
-
-  try {
-    await ApiService.validateIncomingGood(
-      incomingGoodId: id,
-      status: status,
-      location: 'Gudang Utama',
-    );
-
-    if (!mounted) return;
-
-    await _loadIncomingRequests();
-
-    if (!mounted) return;
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          status == 'approved'
-              ? 'Barang berhasil disetujui.'
-              : 'Barang berhasil ditolak.',
-        ),
+        ],
       ),
     );
-  } catch (e) {
-    if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Validasi gagal: $e'),
-        backgroundColor: const Color(0xFFEF4444),
-      ),
-    );
+    if (!mounted || confirmed != true) return;
+
+    await _validateIncoming(item, status);
   }
-}
+
+  Future<void> _validateIncoming(_InboundItem item, String status) async {
+    final id = item.incomingGoodId;
+    
+
+    if (id == null) return;
+
+    try {
+      await ApiService.validateIncomingGood(
+        incomingGoodId: id,
+        status: status,
+        location: 'Gudang Utama',
+      );
+
+      if (!mounted) return;
+
+      await _loadIncomingRequests();
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            status == 'approved'
+                ? 'Barang berhasil disetujui.'
+                : 'Barang berhasil ditolak.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Validasi gagal: $e'),
+          backgroundColor: const Color(0xFFEF4444),
+        ),
+      );
+    }
+  }
 
   void _showDetailDialog(_InboundItem item) {
     showDialog<void>(
@@ -431,6 +556,13 @@ Future<void> _validateIncoming(
               style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
             ),
             Text(
+              'Stok Aktual: ${_formatNumber(item.actualStock)}',
+              style: const TextStyle(
+                color: Color(0xFF10B981),
+                fontSize: 12,
+              ),
+            ),
+            Text(
               'Jumlah Tercatat: ${_formatNumber(item.qtyIn)}',
               style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
             ),
@@ -445,21 +577,19 @@ Future<void> _validateIncoming(
           ],
         ),
         actions: [
-          if (item.incomingGoodId == null &&
-            item.incomingRequestItemId > 0)
-          TextButton(
-            onPressed: () {
-              Navigator.pop(ctx);
-              _showReceiveDialog(item);
-            },
-            child: const Text(
-              'Catat Penerimaan',
-              style: TextStyle(color: Color(0xFF10B981)),
+          if (item.incomingGoodId == null && item.incomingRequestItemId > 0)
+            TextButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                _showReceiveDialog(item);
+              },
+              child: const Text(
+                'Catat Penerimaan',
+                style: TextStyle(color: Color(0xFF10B981)),
+              ),
             ),
-          ),
 
-          if (item.incomingGoodId != null &&
-              item.status == 'Menunggu ML') ...[
+          if (item.incomingGoodId != null && item.status == 'Menunggu ML') ...[
             TextButton(
               onPressed: () {
                 Navigator.pop(ctx);
@@ -471,7 +601,7 @@ Future<void> _validateIncoming(
               ),
             ),
             TextButton(
-             onPressed: () {
+              onPressed: () {
                 Navigator.pop(ctx);
                 _confirmValidation(item, 'approved');
               },
@@ -631,6 +761,33 @@ Future<void> _validateIncoming(
                 ),
                 const SizedBox(height: 20),
 
+                // Tombol OCR Invoice
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    ElevatedButton.icon(
+                      onPressed: () => _pickInvoice(ImageSource.gallery),
+                      icon: const Icon(Icons.upload_file),
+                      label: const Text('Upload Invoice'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFEF4444),
+                        foregroundColor: Colors.white,
+                      ),
+                    ),
+                    ElevatedButton.icon(
+                      onPressed: () => _pickInvoice(ImageSource.camera),
+                      icon: const Icon(Icons.camera_alt),
+                      label: const Text('Ambil Foto'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFEF4444),
+                        foregroundColor: Colors.white,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+
                 // 4 Summary Cards
                 _buildSummarySection(constraints.maxWidth),
                 const SizedBox(height: 20),
@@ -653,6 +810,73 @@ Future<void> _validateIncoming(
         },
       ),
     );
+  }
+
+  Future<void> _pickInvoice(ImageSource source) async {
+    try {
+      final picker = ImagePicker();
+
+      final image = await picker.pickImage(
+        source: source,
+        imageQuality: 85,
+      );
+
+      if (image == null || !mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Sedang memproses OCR dan RAG...'),
+          duration: Duration(seconds: 30),
+        ),
+      );
+
+      final result = await ApiService.extractInvoice(image.path);
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+
+      final invoice = Map<String, dynamic>.from(
+        result['invoice'] ?? {},
+      );
+
+      final rag = Map<String, dynamic>.from(
+        result['rag_matching'] ?? {},
+      );
+
+      final confirmed = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => _OcrConfirmationDialog(
+          invoice: invoice,
+          rag: rag,
+        ),
+      );
+
+      if (!mounted) return;
+
+      if (confirmed == true) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Pengajuan barang masuk berhasil dibuat.',
+            ),
+          ),
+        );
+
+        await _loadIncomingRequests();
+      }
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal memproses invoice: $e'),
+        ),
+      );
+    }
   }
 
   Widget _buildNavigationDrawer() {
@@ -766,66 +990,73 @@ Future<void> _validateIncoming(
   }
 
   Widget _drawerItem({
-    required IconData icon,
-    required String title,
-    required bool isSelected,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-      child: Container(
-        decoration: isSelected
-            ? BoxDecoration(
-                color: const Color(0xFFEF4444),
-                borderRadius: BorderRadius.circular(8),
-              )
-            : null,
-        child: ListTile(
-          dense: true,
-          leading: Icon(
-            icon,
-            color: isSelected ? Colors.white : const Color(0xFF94A3B8),
-            size: 18,
-          ),
-          title: Text(
-            title,
-            style: TextStyle(
-              color: isSelected ? Colors.white : const Color(0xFFCBD5E1),
-              fontSize: 13,
-              fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
-            ),
-          ),
-          onTap: () => _onDrawerTap(title),
+  required IconData icon,
+  required String title,
+  required bool isSelected,
+}) {
+  return Padding(
+    padding: const EdgeInsets.symmetric(
+      horizontal: 12,
+      vertical: 2,
+    ),
+    child: Material(
+      color: isSelected
+          ? const Color(0xFFEF4444)
+          : Colors.transparent,
+      borderRadius: BorderRadius.circular(8),
+      child: ListTile(
+        dense: true,
+        leading: Icon(
+          icon,
+          color: isSelected
+              ? Colors.white
+              : const Color(0xFF94A3B8),
+          size: 18,
         ),
+        title: Text(
+          title,
+          style: TextStyle(
+            color: isSelected
+                ? Colors.white
+                : const Color(0xFFCBD5E1),
+            fontSize: 13,
+            fontWeight: isSelected
+                ? FontWeight.w600
+                : FontWeight.normal,
+          ),
+        ),
+        onTap: () => _onDrawerTap(title),
       ),
-    );
-  }
+    ),
+  );
+}
 
   Widget _buildSummarySection(double totalWidth) {
     final cards = [
       _buildSummaryCard(
         title: 'Barang Masuk Hari Ini',
-        value: '0',
+        value: _incomingToday.toString(),
         valueColor: const Color(0xFF3B82F6),
         icon: Icons.apps_rounded,
         iconColor: const Color(0xFF3B82F6),
       ),
       _buildSummaryCard(
         title: 'Transaksi Masuk',
-        value: '0',
+        value: _totalIncoming.toString(),
         valueColor: const Color(0xFF10B981),
         icon: Icons.check_circle_outline,
         iconColor: const Color(0xFF10B981),
       ),
       _buildSummaryCard(
         title: 'Supplier Terlibat',
-        value: '0',
+        value: _totalSuppliers.toString(),
         valueColor: const Color(0xFFF59E0B),
         icon: Icons.warning_amber_rounded,
         iconColor: const Color(0xFFF59E0B),
       ),
       _buildSummaryCard(
         title: 'Menunggu Validasi',
-        value: '0',
+        value: _pendingValidation.toString(),
         valueColor: const Color(0xFFEF4444),
         badgeText: 'Alert',
         badgeColor: const Color(0xFFEF4444),
@@ -979,12 +1210,7 @@ Future<void> _validateIncoming(
                     label: 'TANGGAL',
                     child: _buildDropdown(
                       value: _selectedDate,
-                      items: const [
-                        'Semua Tanggal',
-                        '15 Juni 2026',
-                        '14 Juni 2026',
-                        '13 Juni 2026',
-                      ],
+                      items: _dateOptions,
                       onChanged: (v) => setState(() {
                         _selectedDate = v!;
                         _currentPage = 1;
@@ -999,12 +1225,7 @@ Future<void> _validateIncoming(
                     label: 'SUPPLIER',
                     child: _buildDropdown(
                       value: _selectedSupplier,
-                      items: const [
-                        'Semua Supplier',
-                        'PT Mitra Jaya Motor',
-                        'CV Prima Sparepart',
-                        'PT Sinar Elektrik',
-                      ],
+                      items: _supplierOptions,
                       onChanged: (v) => setState(() {
                         _selectedSupplier = v!;
                         _currentPage = 1;
@@ -1040,12 +1261,7 @@ Future<void> _validateIncoming(
                         label: 'TANGGAL',
                         child: _buildDropdown(
                           value: _selectedDate,
-                          items: const [
-                            'Semua Tanggal',
-                            '15 Juni 2026',
-                            '14 Juni 2026',
-                            '13 Juni 2026',
-                          ],
+                          items: _dateOptions,
                           onChanged: (v) => setState(() {
                             _selectedDate = v!;
                             _currentPage = 1;
@@ -1059,12 +1275,7 @@ Future<void> _validateIncoming(
                         label: 'SUPPLIER',
                         child: _buildDropdown(
                           value: _selectedSupplier,
-                          items: const [
-                            'Semua Supplier',
-                            'PT Mitra Jaya Motor',
-                            'CV Prima Sparepart',
-                            'PT Sinar Elektrik',
-                          ],
+                          items: _supplierOptions,
                           onChanged: (v) => setState(() {
                             _selectedSupplier = v!;
                             _currentPage = 1;
@@ -1174,7 +1385,7 @@ Future<void> _validateIncoming(
                       _tableHeaderCell('KODE'),
                       _tableHeaderCell('NAMA BARANG'),
                       _tableHeaderCell('SUPPLIER'),
-                      _tableHeaderCell('PERMINTAAN SUPPLIER'),
+                      _tableHeaderCell('NO. INVOICE'),
                       _tableHeaderCell('STOK'),
                       _tableHeaderCell('ML (VALIDATE)'),
                       _tableHeaderCell('UPDATE'),
@@ -1277,7 +1488,7 @@ Future<void> _validateIncoming(
                                 ),
                               ),
                               child: Text(
-                                item.supplierRequest,
+                                item.invoiceNumber,
                                 style: const TextStyle(
                                   fontSize: 11,
                                   color: Color(0xFFE2E8F0),
@@ -1291,7 +1502,7 @@ Future<void> _validateIncoming(
                               vertical: 14,
                             ),
                             child: Text(
-                              _formatNumber(item.qtyIn),
+                              _formatNumber(item.actualStock),
                               style: const TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.bold,
@@ -1402,6 +1613,22 @@ Future<void> _validateIncoming(
                                   color: const Color(0xFFEF4444),
                                   onTap: () => _showDetailDialog(item),
                                 ),
+
+                                Text(
+                                  'Invoice: ${item.invoiceNumber}',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                Text(
+                                  'Tanggal Invoice: ${item.invoiceDate}',
+                                  style: const TextStyle(
+                                    color: Color(0xFF94A3B8),
+                                    fontSize: 12,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
                               ],
                             ),
                           ),
@@ -1417,17 +1644,22 @@ Future<void> _validateIncoming(
             decoration: const BoxDecoration(
               border: Border(top: BorderSide(color: Color(0xFF1E293B))),
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            child: Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(
-                  'Menampilkan $fromItem–$toItem dari ${filtered.length} transaksi masuk',
+                  'Menampilkan $fromItem-$toItem dari ${filtered.length} transaksi masuk',
                   style: const TextStyle(
                     fontSize: 12,
                     color: Color(0xFF64748B),
                   ),
                 ),
-                Row(
+                Wrap(
+                  spacing: 4,
+                  runSpacing: 4,
                   children: [
                     _pageButton(
                       '<',
@@ -1436,16 +1668,12 @@ Future<void> _validateIncoming(
                           ? null
                           : () => setState(() => _currentPage = safePage - 1),
                     ),
-                    const SizedBox(width: 4),
                     ...List.generate(totalPages, (index) {
                       final p = index + 1;
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 4),
-                        child: _pageButton(
-                          '$p',
-                          active: p == safePage,
-                          onTap: () => setState(() => _currentPage = p),
-                        ),
+                      return _pageButton(
+                        '$p',
+                        active: p == safePage,
+                        onTap: () => setState(() => _currentPage = p),
                       );
                     }),
                     _pageButton(
@@ -1595,12 +1823,10 @@ class _ReceiveQuantityDialog extends StatefulWidget {
   const _ReceiveQuantityDialog({required this.item});
 
   @override
-  State<_ReceiveQuantityDialog> createState() =>
-      _ReceiveQuantityDialogState();
+  State<_ReceiveQuantityDialog> createState() => _ReceiveQuantityDialogState();
 }
 
-class _ReceiveQuantityDialogState
-    extends State<_ReceiveQuantityDialog> {
+class _ReceiveQuantityDialogState extends State<_ReceiveQuantityDialog> {
   final _formKey = GlobalKey<FormState>();
   final _quantityController = TextEditingController();
 
@@ -1675,6 +1901,405 @@ class _ReceiveQuantityDialogState
           ),
         ),
       ],
+    );
+  }
+}
+
+class _OcrConfirmationDialog extends StatefulWidget {
+  final Map<String, dynamic> invoice;
+  final Map<String, dynamic> rag;
+
+  const _OcrConfirmationDialog({
+    required this.invoice,
+    required this.rag,
+  });
+
+  @override
+  State<_OcrConfirmationDialog> createState() =>
+      _OcrConfirmationDialogState();
+}
+
+class _OcrConfirmationDialogState
+    extends State<_OcrConfirmationDialog> {
+  late final TextEditingController _supplierController;
+  late final TextEditingController _invoiceController;
+  late final TextEditingController _dateController;
+
+  final List<Map<String, dynamic>> _items = [];
+
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _supplierController = TextEditingController(
+      text: widget.invoice['supplier']?.toString() ?? '',
+    );
+
+    _invoiceController = TextEditingController(
+      text: widget.invoice['invoice_number']?.toString() ?? '',
+    );
+
+    _dateController = TextEditingController(
+      text: _formatDate(widget.invoice['date']?.toString() ?? ''),
+    );
+
+    for (final status in [
+      'matched',
+      'suggested',
+      'unmatched',
+    ]) {
+      final entries = widget.rag['${status}_items'] as List? ?? [];
+
+      for (final raw in entries) {
+        final entry = Map<String, dynamic>.from(raw);
+        final invoiceItem = Map<String, dynamic>.from(
+          entry['invoice_item'] ?? {},
+        );
+
+        final sparepart = Map<String, dynamic>.from(
+          entry['sparepart'] ?? {},
+        );
+
+        _items.add({
+          'invoice_item': invoiceItem,
+          'status': status,
+          'selected': status == 'matched' ? sparepart : null,
+          'candidates': entry['candidates'] ?? [],
+        });
+      }
+    }
+  }
+
+  String _formatDate(String value) {
+    final parsed = DateTime.tryParse(value);
+    if (parsed != null) {
+      return '${parsed.year.toString().padLeft(4, '0')}-'
+          '${parsed.month.toString().padLeft(2, '0')}-'
+          '${parsed.day.toString().padLeft(2, '0')}';
+    }
+
+    const months = {
+      'januari': 1,
+      'februari': 2,
+      'maret': 3,
+      'april': 4,
+      'mei': 5,
+      'juni': 6,
+      'juli': 7,
+      'agustus': 8,
+      'september': 9,
+      'oktober': 10,
+      'november': 11,
+      'desember': 12,
+    };
+
+    final parts = value.trim().toLowerCase().split(RegExp(r'\s+'));
+
+    if (parts.length == 3) {
+      final day = int.tryParse(parts[0]);
+      final month = months[parts[1]];
+      final year = int.tryParse(parts[2]);
+
+      if (day != null && month != null && year != null) {
+        return '$year-${month.toString().padLeft(2, '0')}-'
+            '${day.toString().padLeft(2, '0')}';
+      }
+    }
+
+    return '';
+  }
+
+  @override
+  void dispose() {
+    _supplierController.dispose();
+    _invoiceController.dispose();
+    _dateController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_saving) return;
+
+    final supplier = _supplierController.text.trim();
+    final invoiceNumber = _invoiceController.text.trim();
+    final date = _dateController.text.trim();
+
+    if (supplier.isEmpty || invoiceNumber.isEmpty ||
+        !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(date) ||
+        DateTime.tryParse(date) == null) {
+      setState(() {
+        _error = 'Periksa supplier, nomor invoice, dan tanggal '
+            '(format YYYY-MM-DD).';
+      });
+      return;
+    }
+
+    if (_items.isEmpty) {
+      setState(() {
+        _error = 'Tidak ada barang hasil OCR.';
+      });
+      return;
+    }
+
+    final payload = <Map<String, dynamic>>[];
+    final usedIds = <int>{};
+
+    for (final item in _items) {
+      final selected = item['selected'];
+      final invoiceItem = Map<String, dynamic>.from(
+        item['invoice_item'],
+      );
+
+      if (selected is! Map) {
+        setState(() {
+          _error = 'Semua sparepart harus dicocokkan terlebih dahulu.';
+        });
+        return;
+      }
+
+      final id = int.tryParse(selected['id']?.toString() ?? '');
+      final quantity = int.tryParse(
+        invoiceItem['quantity']?.toString() ?? '',
+      );
+
+      if (id == null || quantity == null || quantity <= 0) {
+        setState(() {
+          _error = 'ID sparepart atau jumlah barang tidak valid.';
+        });
+        return;
+      }
+
+      if (!usedIds.add(id)) {
+        setState(() {
+          _error = 'Ada sparepart yang dipilih lebih dari sekali.';
+        });
+        return;
+      }
+
+      payload.add({
+        'sparepart_id': id,
+        'quantity_requested': quantity,
+        'unit_price': invoiceItem['unit_price'],
+      });
+    }
+
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+
+    try {
+      await ApiService.createIncomingRequestFromOcr(
+        supplierName: supplier,
+        invoiceNumber: invoiceNumber,
+        invoiceDate: date,
+        items: payload,
+      );
+
+      if (!mounted) return;
+
+      Navigator.of(context).pop(true);
+      } catch (e) {
+      if (!mounted) return;
+
+      final message = e.toString().replaceFirst(
+        'Exception: ',
+        '',
+      );
+
+      setState(() {
+        _saving = false;
+        _error = 'Gagal menyimpan pengajuan: $message';
+      });
+
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: const Color(0xFF101826),
+          title: const Text(
+            'Pengajuan Gagal',
+            style: TextStyle(color: Colors.white),
+          ),
+          content: Text(
+            message,
+            style: const TextStyle(
+              color: Color(0xFFCBD5E1),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text(
+                'Mengerti',
+                style: TextStyle(
+                  color: Color(0xFFEF4444),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Konfirmasi Pengajuan'),
+      content: SizedBox(
+        width: 450,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: _invoiceController,
+                decoration: const InputDecoration(
+                  labelText: 'Nomor Invoice',
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _supplierController,
+                decoration: const InputDecoration(
+                  labelText: 'Supplier (Hasil OCR)',
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _dateController,
+                decoration: const InputDecoration(
+                  labelText: 'Tanggal Invoice',
+                  hintText: 'YYYY-MM-DD',
+                ),
+              ),
+              const SizedBox(height: 20),
+              const Text(
+                'Detail Sparepart',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                ),
+              ),
+              const Divider(),
+              ..._items.map(_buildItem),
+              if (_error != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  _error!,
+                  style: const TextStyle(color: Colors.red),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving
+              ? null
+              : () => Navigator.of(context).pop(false),
+          child: const Text('Batal'),
+        ),
+        ElevatedButton(
+          onPressed: _saving ? null : _submit,
+          child: Text(
+            _saving ? 'Menyimpan...' : 'Konfirmasi Pengajuan',
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildItem(Map<String, dynamic> item) {
+    final invoiceItem = Map<String, dynamic>.from(
+      item['invoice_item'],
+    );
+
+    final status = item['status'].toString();
+    final selected = item['selected'];
+
+    final candidates = item['candidates'] as List? ?? [];
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            invoiceItem['name']?.toString() ?? '-',
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+          Text('Kode: ${invoiceItem['code'] ?? '-'}'),
+          Text('Jumlah: ${invoiceItem['quantity'] ?? '-'}'),
+          Text('Harga satuan: ${invoiceItem['unit_price'] ?? '-'}'),
+          Text(
+            'Status: ${status.toUpperCase()}',
+            style: TextStyle(
+              color: status == 'matched'
+                  ? Colors.green
+                  : Colors.orange,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          if (selected is Map)
+            Text('Database: ${selected['name']}'),
+          if (status == 'suggested' && candidates.isNotEmpty)
+            DropdownButtonFormField<int>(
+              decoration: const InputDecoration(
+                labelText: 'Pilih rekomendasi sparepart',
+              ),
+              items: candidates.map((raw) {
+                final candidate = Map<String, dynamic>.from(raw);
+                final sparepart = Map<String, dynamic>.from(
+                  candidate['sparepart'] ?? {},
+                );
+
+                final id = int.tryParse(
+                  sparepart['id']?.toString() ?? '',
+                );
+
+                return DropdownMenuItem<int>(
+                  value: id,
+                  child: Text(
+                    '${sparepart['name']} '
+                    '(${candidate['similarity']}%)',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                );
+              }).toList(),
+              onChanged: _saving
+                  ? null
+                  : (id) {
+                      setState(() {
+                        for (final raw in candidates) {
+                          final candidate =
+                              Map<String, dynamic>.from(raw);
+                          final sparepart =
+                              Map<String, dynamic>.from(
+                            candidate['sparepart'] ?? {},
+                          );
+
+                          if (sparepart['id'] == id) {
+                            item['selected'] = sparepart;
+                            break;
+                          }
+                        }
+                      });
+                    },
+            ),
+          if (status == 'unmatched')
+            const Text(
+              'Sparepart belum cocok dengan database.',
+              style: TextStyle(color: Colors.red),
+            ),
+          const Divider(),
+        ],
+      ),
     );
   }
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../services/api.service.dart';
 
 class _SparepartItem {
   final String code;
@@ -34,48 +35,80 @@ class _DataSparepartPageState extends State<DataSparepartPage> {
   int _currentPage = 1;
   static const int _pageSize = 3;
 
-  static const List<_SparepartItem> _items = [
-    _SparepartItem(
-      code: 'KTG-001',
-      name: 'Busi NGK CR7HSA',
-      category: 'Komponen utama\nsistem',
-      stock: 4320,
-      updatedAt: '15 Juni 2026',
-      status: 'Aman',
-    ),
-    _SparepartItem(
-      code: 'KTG-002',
-      name: 'Kampas Rem Depan',
-      category: 'Komponen\npengereman',
-      stock: 1460,
-      updatedAt: '15 Juni 2026',
-      status: 'Minimum',
-    ),
-    _SparepartItem(
-      code: 'KTG-003',
-      name: 'Aki Motor 12V',
-      category: 'Komponen listrik',
-      stock: 2180,
-      updatedAt: '14 Juni 2026',
-      status: 'Aman',
-    ),
-    _SparepartItem(
-      code: 'KTG-004',
-      name: 'Rantai Motor 428',
-      category: 'Rantai, gear,\nkopling',
-      stock: 1240,
-      updatedAt: '14 Juni 2026',
-      status: 'Minimum',
-    ),
-    _SparepartItem(
-      code: 'KTG-005',
-      name: 'Filter Udara Beat',
-      category: 'Filter udara',
-      stock: 850,
-      updatedAt: '13 Juni 2026',
-      status: 'Aman',
-    ),
-  ];
+List<_SparepartItem> _items = [];
+bool _isLoading = true;
+String? _error;
+
+@override
+void initState() {
+  super.initState();
+  _loadSpareparts();
+}
+
+Future<void> _loadSpareparts() async {
+  setState(() {
+    _isLoading = true;
+    _error = null;
+  });
+
+  try {
+    final data = await ApiService.getSpareparts();
+
+    final items = data.map((sparepart) {
+      final category = sparepart['category'];
+      final inventories = sparepart['inventories'];
+
+      int stock = 0;
+      int minimum = 0;
+
+      if (inventories is List) {
+        for (final inventory in inventories) {
+          if (inventory is Map) {
+            stock += int.tryParse(
+              inventory['quantity']?.toString() ?? '',
+            ) ?? 0;
+
+            minimum += int.tryParse(
+              inventory['minimum_stock']?.toString() ?? '',
+            ) ?? 0;
+          }
+        }
+      }
+
+      final updatedAt = DateTime.tryParse(
+        sparepart['updated_at']?.toString() ?? '',
+      );
+
+      return _SparepartItem(
+        code: sparepart['part_number']?.toString() ?? '-',
+        name: sparepart['name']?.toString() ?? '-',
+        category: category is Map
+            ? category['name']?.toString() ?? '-'
+            : '-',
+        stock: stock,
+        updatedAt: updatedAt == null
+            ? '-'
+            : '${updatedAt.day}/${updatedAt.month}/${updatedAt.year}',
+        status: stock <= minimum ? 'Minimum' : 'Aman',
+      );
+    }).toList();
+
+    if (!mounted) return;
+
+    setState(() {
+      _items = items;
+      _isLoading = false;
+      _currentPage = 1;
+    });
+  } catch (e) {
+    if (!mounted) return;
+
+    setState(() {
+      _isLoading = false;
+      _error = e.toString();
+    });
+  }
+}
 
   @override
   void dispose() {
@@ -205,6 +238,36 @@ class _DataSparepartPageState extends State<DataSparepartPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (_isLoading) {
+      return const Scaffold(
+        backgroundColor: Color(0xFF090E1A),
+        body: Center(
+          child: CircularProgressIndicator(),
+        ),
+      );
+    }
+
+    if (_error != null) {
+      return Scaffold(
+        backgroundColor: const Color(0xFF090E1A),
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Gagal mengambil data sparepart',
+                style: const TextStyle(color: Colors.white),
+              ),
+              const SizedBox(height: 12),
+              ElevatedButton(
+                onPressed: _loadSpareparts,
+                child: const Text('Coba Lagi'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     final filtered = _filteredItems;
     final totalPages = (filtered.length / _pageSize).ceil().clamp(1, 999);
     final safePage = _currentPage.clamp(1, totalPages);
@@ -263,40 +326,31 @@ class _DataSparepartPageState extends State<DataSparepartPage> {
           ],
         ),
         actions: [
-          Stack(
-            alignment: Alignment.center,
-            children: [
-              IconButton(
-                icon: const Icon(Icons.notifications_none_rounded),
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      backgroundColor: Color(0xFF101826),
-                      content: Text('4 notifikasi stok terbaru'),
-                    ),
-                  );
-                },
-              ),
-              Positioned(
-                top: 10,
-                right: 10,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFEF4444),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Text(
-                    '4',
-                    style: TextStyle(
-                      fontSize: 9,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            tooltip: 'Muat ulang data',
+            onPressed: _loadSpareparts,
+          ),
+          IconButton(
+            icon: const Icon(Icons.notifications_none_rounded),
+            tooltip: 'Notifikasi stok',
+            onPressed: () {
+              final totalMinimum = _items
+                  .where((item) => item.status == 'Minimum')
+                  .length;
+
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  backgroundColor: const Color(0xFF101826),
+                  content: Text(
+                    totalMinimum == 0
+                        ? 'Tidak ada notifikasi stok minimum.'
+                        : '$totalMinimum sparepart mencapai stok minimum.',
+                    style: const TextStyle(color: Colors.white),
                   ),
                 ),
-              ),
-            ],
+              );
+            },
           ),
           Padding(
             padding: const EdgeInsets.only(right: 12),
@@ -510,8 +564,7 @@ class _DataSparepartPageState extends State<DataSparepartPage> {
     final cards = [
       _buildSummaryCard(
         title: 'Total Sparepart',
-        value: '10.050',
-        badgeText: '+4.2%',
+        value: _formatNumber(_items.length),
         badgeColor: const Color(0xFF10B981),
         icon: Icons.shopping_bag_outlined,
         iconColor: const Color(0xFFEF4444),
@@ -519,13 +572,13 @@ class _DataSparepartPageState extends State<DataSparepartPage> {
       ),
       _buildSummaryCard(
         title: 'Stok Aman',
-        value: '3',
+        value: _items.where((e) => e.status == 'Aman').length.toString(),
         icon: Icons.check_circle_outline,
         iconColor: const Color(0xFF10B981),
       ),
       _buildSummaryCard(
         title: 'Stok Minimum',
-        value: '2',
+        value: _items.where((e) => e.status == 'Minimum').length.toString(),
         valueColor: const Color(0xFFEF4444),
         badgeText: 'Kritis',
         badgeColor: const Color(0xFFEF4444),

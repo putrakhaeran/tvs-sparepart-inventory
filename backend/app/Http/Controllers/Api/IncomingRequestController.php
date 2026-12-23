@@ -21,7 +21,7 @@ class IncomingRequestController extends Controller
         $incomingRequests = IncomingRequest::with([
             'supplier',
             'requester:id,name,username',
-            'items.sparepart',
+            'items.sparepart.inventories',
             'items.incomingGoods.receiver',
             'items.incomingGoods.validations.validator',
         ])
@@ -119,7 +119,7 @@ class IncomingRequestController extends Controller
             return $incomingRequest->load([
                 'supplier',
                 'requester:id,name,username',
-                'items.sparepart',
+                'items.sparepart.inventories',
                 'items.incomingGoods.receiver',
                 'items.incomingGoods.validations.validator',
             ]);

@@ -299,25 +299,25 @@ class ApiService {
     );
   }
 
-  // Membuat pengajuan barang masuk dari hasil OCR/RAG.
-  static Future<Map<String, dynamic>> createIncomingRequestFromOcr({
-    required int supplierId,
-    String? invoiceNumber,
-    String? invoiceDate,
-    String? notes,
-    required List<Map<String, dynamic>> items,
-  }) async {
-    final response = await http.post(
-      Uri.parse('$baseUrl/incoming-requests/from-ocr'),
-      headers: await _authHeaders(jsonContent: true),
-      body: jsonEncode({
-        'supplier_id': supplierId,
-        'invoice_number': invoiceNumber,
-        'invoice_date': invoiceDate,
-        'notes': notes ?? 'Pengajuan dari OCR/RAG',
-        'items': items,
-      }),
-    );
+    // Membuat pengajuan barang masuk dari hasil OCR/RAG.
+    static Future<Map<String, dynamic>> createIncomingRequestFromOcr({
+      required String supplierName,
+      String? invoiceNumber,
+      String? invoiceDate,
+      String? notes,
+      required List<Map<String, dynamic>> items,
+    }) async {
+      final response = await http.post(
+        Uri.parse('$baseUrl/incoming-requests/from-ocr'),
+        headers: await _authHeaders(jsonContent: true),
+        body: jsonEncode({
+          'supplier_name': supplierName,
+          'invoice_number': invoiceNumber,
+          'invoice_date': invoiceDate,
+          'notes': notes ?? 'Pengajuan dari OCR/RAG',
+          'items': items,
+        }),
+      );
 
     final data = _decodeResponse(response.body);
 
