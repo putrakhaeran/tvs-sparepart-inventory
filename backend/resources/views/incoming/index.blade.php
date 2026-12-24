@@ -11,6 +11,14 @@
         gap: 1rem;
     }
 
+    .incoming-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 1rem;
+        flex-wrap: wrap;
+    }
+
     .page-heading {
         font-size: 1.2rem;
         font-weight: 700;
@@ -44,13 +52,14 @@
 
     .incoming-table {
         width: 100%;
+        min-width: 980px;
         border-collapse: collapse;
         font-size: 0.82rem;
     }
 
     .incoming-table th,
     .incoming-table td {
-        padding: 0.7rem 0.65rem;
+        padding: 0.72rem 0.65rem;
         border-bottom: 1px solid var(--border-subtle);
         text-align: left;
         vertical-align: top;
@@ -62,16 +71,18 @@
         font-size: 0.72rem;
         font-weight: 700;
         text-transform: uppercase;
+        white-space: nowrap;
     }
 
     .status-pill {
         display: inline-block;
-        padding: 0.22rem 0.55rem;
+        padding: 0.22rem 0.58rem;
         border-radius: 999px;
         font-size: 0.7rem;
         font-weight: 700;
         background: rgba(148, 163, 184, 0.16);
         color: var(--text-primary);
+        white-space: nowrap;
     }
 
     .status-pending {
@@ -84,9 +95,124 @@
         color: #6ee7b7;
     }
 
+    .status-rejected {
+        background: #dc2626;
+        color: #ffffff;
+    }
+
     .detail-list {
         padding-left: 1.1rem;
         margin: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+    }
+
+    .action-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 0.65rem;
+        min-width: 240px;
+    }
+
+    .receive-form {
+        display: flex;
+        flex-direction: column;
+        gap: 0.4rem;
+        padding: 0.65rem;
+        border: 1px dashed var(--border-subtle);
+        border-radius: 8px;
+        background: var(--bg-surface);
+    }
+
+    .receive-row {
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+        flex-wrap: wrap;
+    }
+
+    .receive-input {
+        width: 82px;
+        padding: 0.4rem 0.5rem;
+        border-radius: 6px;
+        border: 1px solid var(--border-subtle);
+        background: var(--bg-card);
+        color: var(--text-primary);
+        font-size: 0.8rem;
+    }
+
+    .validation-card {
+        padding: 0.7rem;
+        border: 1px solid var(--border-subtle);
+        border-radius: 8px;
+        background: var(--bg-surface);
+        display: flex;
+        flex-direction: column;
+        gap: 0.45rem;
+    }
+
+    .validation-textarea {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 0.55rem 0.65rem;
+        border-radius: 6px;
+        border: 1px solid var(--border-subtle);
+        background: var(--bg-card);
+        color: var(--text-primary);
+        font-size: 0.8rem;
+        resize: vertical;
+    }
+
+    .validation-actions {
+        display: flex;
+        gap: 0.45rem;
+        flex-wrap: wrap;
+    }
+
+    .btn-ui {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.4rem;
+        padding: 0.5rem 0.85rem;
+        border-radius: 8px;
+        border: none;
+        font-size: 0.8rem;
+        font-weight: 600;
+        cursor: pointer;
+        text-decoration: none;
+        color: #ffffff;
+    }
+
+    .btn-primary {
+        background: #dc2626;
+    }
+
+    .btn-primary:hover {
+        background: #b91c1c;
+    }
+
+    .btn-approve {
+        background: #16a34a;
+    }
+
+    .btn-approve:hover {
+        background: #15803d;
+    }
+
+    .btn-reject {
+        background: #dc2626;
+    }
+
+    .btn-reject:hover {
+        background: #b91c1c;
+    }
+
+    .meta-note {
+        margin: 0;
+        font-size: 0.76rem;
+        color: var(--text-secondary);
     }
 
     .empty-row {
@@ -95,42 +221,33 @@
         padding: 1.6rem 0.75rem !important;
     }
 
+    .alert-banner {
+        padding: 0.8rem 1rem;
+        border-radius: 8px;
+        font-size: 0.82rem;
+    }
+
+    .alert-success {
+        border: 1px solid #16a34a;
+        color: #6ee7b7;
+        background: rgba(22, 163, 74, 0.12);
+    }
+
+    .alert-error {
+        border: 1px solid #ef4444;
+        color: #fca5a5;
+        background: rgba(239, 68, 68, 0.12);
+    }
+
     .pagination-box {
         margin-top: 1rem;
     }
-
-        .incoming-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 1rem;
-        flex-wrap: wrap;
-    }
-
-    .btn-upload-ocr {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.5rem;
-        background: #dc2626;
-        color: white;
-        padding: 0.65rem 1rem;
-        border-radius: 8px;
-        font-size: 0.85rem;
-        font-weight: 600;
-        text-decoration: none;
-    }
-
-    .btn-upload-ocr:hover {
-        background: #b91c1c;
-        color: white;
-    }
-
 </style>
 @endpush
 
 @section('content')
     <div class="incoming-stack">
-                <div class="incoming-header">
+        <div class="incoming-header">
             <div>
                 <h1 class="page-heading">Barang Masuk</h1>
                 <p class="page-subheading">
@@ -138,10 +255,24 @@
                 </p>
             </div>
 
-            <a href="{{ route('incoming.ocr.create') }}" class="btn-upload-ocr">
+            <a href="{{ route('incoming.ocr.create') }}" class="btn-ui btn-primary">
                 Upload Faktur OCR
             </a>
         </div>
+
+        @if (session('success'))
+            <div class="alert-banner alert-success">
+                {{ session('success') }}
+            </div>
+        @endif
+
+        @if ($errors->any())
+            <div class="alert-banner alert-error">
+                @foreach ($errors->all() as $error)
+                    <div>{{ $error }}</div>
+                @endforeach
+            </div>
+        @endif
 
         <section class="surface-card">
             <h2 class="card-heading">
@@ -168,7 +299,8 @@
                     <tbody>
                         @forelse ($incomingRequests as $index => $req)
                             @php
-                                $badgeClass = match (strtolower($req->status)) {
+                                $statusLower = strtolower((string) $req->status);
+                                $badgeClass = match ($statusLower) {
                                     'pending' => 'status-pill status-pending',
                                     'completed' => 'status-pill status-completed',
                                     default => 'status-pill',
@@ -178,13 +310,9 @@
                             <tr>
                                 <td>{{ $incomingRequests->firstItem() + $index }}</td>
 
-                                <td>
-                                    <strong>{{ $req->request_code }}</strong>
-                                </td>
+                                <td><strong>{{ $req->request_code }}</strong></td>
 
-                                <td>
-                                    <strong>{{ $req->invoice_number ?? '-' }}</strong>
-                                </td>
+                                <td><strong>{{ $req->invoice_number ?? '-' }}</strong></td>
 
                                 <td>
                                     {{ $req->invoice_date
@@ -215,164 +343,146 @@
                                 </td>
 
                                 <td>{{ $req->notes ?? '-' }}</td>
+
                                 <td>
-                                {{-- Form penerimaan barang --}}
-                                @if ($req->status === 'pending')
-                                    @foreach ($req->items as $item)
-                                        @php
-                                            $received = $item->incomingGoods
-                                                ->filter(function ($good) {
-                                                    return !$good->validations->contains(
-                                                        'status', 'rejected'
-                                                    );
-                                                })
-                                                ->sum('quantity_received');
-
-                                            $remaining = $item->quantity_requested - $received;
-                                        @endphp
-
-                                        @if ($remaining > 0)
-                                            <form method="POST"
-                                                action="{{ route('incoming.receive') }}"
-                                                style="margin-bottom: 12px;">
-
-                                                @csrf
-
-                                                <input type="hidden"
-                                                    name="incoming_request_item_id"
-                                                    value="{{ $item->id }}">
-
-                                                <strong>{{ $item->sparepart?->name }}</strong>
-
-                                                <p>Sisa: {{ $remaining }}</p>
-
-                                                <input type="number"
-                                                    name="quantity_received"
-                                                    min="1"
-                                                    max="{{ $remaining }}"
-                                                    required
-                                                    style="width: 75px; padding: 5px;">
-
-                                                <button type="submit"
-                                                        class="btn-upload-ocr"
-                                                        style="border: none; cursor: pointer;">
-                                                    Terima
-                                                </button>
-                                            </form>
-                                        @endif
-                                    @endforeach
-                                @endif
-
-                                {{-- Riwayat penerimaan dan validasi --}}
-                                @foreach ($req->items as $item)
-                                    @foreach ($item->incomingGoods as $good)
-
-                                        <div style="margin-top: 10px; padding: 10px;
-                                                    border: 1px solid var(--border-subtle);
-                                                    border-radius: 8px;">
-
-                                            <strong>{{ $item->sparepart?->name }}</strong>
-
-                                            <p>
-                                                Diterima: {{ $good->quantity_received }}
-                                                {{ $item->sparepart?->unit }}
-                                            </p>
-
-                                            @if ($good->validations->isEmpty())
-
-                                                <span class="status-pill status-pending">
-                                                    MENUNGGU VALIDASI
-                                                </span>
-
-                                                @if ($req->status === 'pending')
-                                                    <form method="POST"
-                                                        action="{{ route('incoming.validate') }}"
-                                                        style="margin-top: 10px;">
-
-                                                        @csrf
-
-                                                        <input type="hidden"
-                                                            name="incoming_good_id"
-                                                            value="{{ $good->id }}">
-
-                                                        <input type="hidden"
-                                                            name="location"
-                                                            value="Gudang Utama">
-                                                        <div style="margin-bottom: 10px;">
-                                                            <label for="notes-{{ $good->id }}"
-                                                                style="display: block; margin-bottom: 5px;">
-                                                                Catatan Validasi
-                                                            </label>
-
-                                                            <textarea
-                                                                id="notes-{{ $good->id }}"
-                                                                name="notes"
-                                                                rows="3"
-                                                                placeholder="Masukkan catatan validasi..."
-                                                                style="width: 100%; padding: 8px; border-radius: 6px;
-                                                                    border: 1px solid var(--border-subtle);">
-                                                            </textarea>
-                                                        </div>
-
-                                                        <button type="submit"
-                                                                name="status"
-                                                                value="approved"
-                                                                class="btn-upload-ocr"
-                                                                style="background: #16a34a;
-                                                                    border: none; cursor: pointer;">
-                                                            Approve
-                                                        </button>
-
-                                                        <button type="submit"
-                                                                name="status"
-                                                                value="rejected"
-                                                                class="btn-upload-ocr"
-                                                                style="border: none; cursor: pointer;">
-                                                            Reject
-                                                        </button>
-                                                    </form>
-                                                @endif
-
-                                            @else
+                                    <div class="action-stack">
+                                        {{-- Form penerimaan barang --}}
+                                        @if ($req->status === 'pending')
+                                            @foreach ($req->items as $item)
                                                 @php
-                                                    $validation = $good->validations->first();
+                                                    $received = $item->incomingGoods
+                                                        ->filter(function ($good) {
+                                                            return !$good->validations->contains('status', 'rejected');
+                                                        })
+                                                        ->sum('quantity_received');
+
+                                                    $remaining = $item->quantity_requested - $received;
                                                 @endphp
 
-                                                @if ($validation->status === 'approved')
-                                                    <span class="status-pill status-completed">
-                                                        APPROVED
-                                                    </span>
-                                                @elseif ($validation->status === 'rejected')
-                                                    <span class="status-pill"
-                                                        style="background: #dc2626; color: white;">
-                                                        REJECTED
-                                                    </span>
+                                                @if ($remaining > 0)
+                                                    <form method="POST"
+                                                          action="{{ route('incoming.receive') }}"
+                                                          class="receive-form">
+                                                        @csrf
+                                                        <input type="hidden"
+                                                               name="incoming_request_item_id"
+                                                               value="{{ $item->id }}">
+
+                                                        <strong>{{ $item->sparepart?->name }}</strong>
+                                                        <p class="meta-note">Sisa: {{ $remaining }}</p>
+
+                                                        <div class="receive-row">
+                                                            <input type="number"
+                                                                   name="quantity_received"
+                                                                   min="1"
+                                                                   max="{{ $remaining }}"
+                                                                   required
+                                                                   class="receive-input">
+
+                                                            <button type="submit" class="btn-ui btn-primary">
+                                                                Terima
+                                                            </button>
+                                                        </div>
+                                                    </form>
                                                 @endif
+                                            @endforeach
+                                        @endif
 
-                                                <p>
-                                                    Validasi:
-                                                    {{ $validation->validated_at?->format('d M Y H:i') ?? '-' }}
-                                                </p>
-
-                                                @if ($validation->notes)
-                                                    <p>
-                                                        <strong>Catatan:</strong>
-                                                        {{ $validation->notes }}
+                                        {{-- Riwayat penerimaan dan validasi --}}
+                                        @foreach ($req->items as $item)
+                                            @foreach ($item->incomingGoods as $good)
+                                                <div class="validation-card">
+                                                    <strong>{{ $item->sparepart?->name }}</strong>
+                                                    <p class="meta-note">
+                                                        Diterima: {{ $good->quantity_received }}
+                                                        {{ $item->sparepart?->unit }}
                                                     </p>
-                                                @endif
-                                            @endif
 
-                                        </div>
+                                                    @if ($good->validations->isEmpty())
+                                                        <div>
+                                                            <span class="status-pill status-pending">
+                                                                MENUNGGU VALIDASI
+                                                            </span>
+                                                        </div>
 
-                                    @endforeach
-                                @endforeach
+                                                        @if ($req->status === 'pending')
+                                                            <form method="POST" action="{{ route('incoming.validate') }}">
+                                                                @csrf
+                                                                <input type="hidden" name="incoming_good_id" value="{{ $good->id }}">
+                                                                <input type="hidden" name="location" value="Gudang Utama">
 
-                                @if ($req->status === 'completed')
-                                    <span class="status-pill status-completed">
-                                        Selesai
-                                    </span>
-                                @endif
-                            </td>
+                                                                <div style="margin-bottom: 0.55rem;">
+                                                                    <label for="notes-{{ $good->id }}"
+                                                                           class="meta-note"
+                                                                           style="display: block; margin-bottom: 0.25rem;">
+                                                                        Catatan Validasi
+                                                                    </label>
+                                                                    <textarea id="notes-{{ $good->id }}"
+                                                                              name="notes"
+                                                                              rows="2"
+                                                                              placeholder="Masukkan catatan validasi..."
+                                                                              class="validation-textarea"></textarea>
+                                                                </div>
+
+                                                                <div class="validation-actions">
+                                                                    <button type="submit"
+                                                                            name="status"
+                                                                            value="approved"
+                                                                            class="btn-ui btn-approve">
+                                                                        Approve
+                                                                    </button>
+
+                                                                    <button type="submit"
+                                                                            name="status"
+                                                                            value="rejected"
+                                                                            class="btn-ui btn-reject">
+                                                                        Reject
+                                                                    </button>
+                                                                </div>
+                                                            </form>
+                                                        @endif
+                                                    @else
+                                                        @php
+                                                            $validation = $good->validations->first();
+                                                        @endphp
+
+                                                        <div>
+                                                            @if ($validation->status === 'approved')
+                                                                <span class="status-pill status-completed">
+                                                                    APPROVED
+                                                                </span>
+                                                            @elseif ($validation->status === 'rejected')
+                                                                <span class="status-pill status-rejected">
+                                                                    REJECTED
+                                                                </span>
+                                                            @endif
+                                                        </div>
+
+                                                        <p class="meta-note">
+                                                            Validasi:
+                                                            {{ $validation->validated_at?->format('d M Y H:i') ?? '-' }}
+                                                        </p>
+
+                                                        @if ($validation->notes)
+                                                            <p class="meta-note">
+                                                                <strong style="color: var(--text-primary);">Catatan:</strong>
+                                                                {{ $validation->notes }}
+                                                            </p>
+                                                        @endif
+                                                    @endif
+                                                </div>
+                                            @endforeach
+                                        @endforeach
+
+                                        @if ($req->status === 'completed')
+                                            <div>
+                                                <span class="status-pill status-completed">
+                                                    Selesai
+                                                </span>
+                                            </div>
+                                        @endif
+                                    </div>
+                                </td>
                             </tr>
                         @empty
                             <tr>
