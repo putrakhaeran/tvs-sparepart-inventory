@@ -383,6 +383,84 @@ class ApiService {
   }
 
   // ==========================================
+  // BARANG KELUAR
+  // ==========================================
+
+  // Mengambil daftar permintaan barang keluar.
+  static Future<List<Map<String, dynamic>>> getOutgoingRequests() async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/outgoing-requests'),
+      headers: await _authHeaders(),
+    );
+
+    final data = _decodeResponse(response.body);
+
+    if (response.statusCode == 200 && data['success'] == true) {
+      final List<dynamic> items = data['data'] ?? [];
+
+      return items.map((item) => Map<String, dynamic>.from(item)).toList();
+    }
+
+    throw Exception(
+      _errorMessage(data, 'Gagal mengambil daftar permintaan barang keluar.'),
+    );
+  }
+
+  // Membuat pengajuan barang keluar baru.
+  static Future<Map<String, dynamic>> createOutgoingRequest({
+    required int departmentId,
+    String? notes,
+    required List<Map<String, dynamic>> items,
+  }) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/outgoing-requests'),
+      headers: await _authHeaders(jsonContent: true),
+      body: jsonEncode({
+        'department_id': departmentId,
+        'notes': notes,
+        'items': items,
+      }),
+    );
+
+    final data = _decodeResponse(response.body);
+
+    if (response.statusCode == 201 && data['success'] == true) {
+      return data;
+    }
+
+    throw Exception(
+      _errorMessage(data, 'Gagal membuat pengajuan barang keluar.'),
+    );
+  }
+
+  // Memvalidasi permintaan barang keluar (approved / rejected).
+  static Future<Map<String, dynamic>> validateOutgoingRequest({
+    required int outgoingRequestId,
+    required String status,
+    String? notes,
+  }) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/outgoing-validations'),
+      headers: await _authHeaders(jsonContent: true),
+      body: jsonEncode({
+        'outgoing_request_id': outgoingRequestId,
+        'status': status,
+        'notes': notes,
+      }),
+    );
+
+    final data = _decodeResponse(response.body);
+
+    if (response.statusCode == 201 && data['success'] == true) {
+      return data;
+    }
+
+    throw Exception(
+      _errorMessage(data, 'Gagal memvalidasi permintaan barang keluar.'),
+    );
+  }
+
+  // ==========================================
   // DASHBOARD
   // ==========================================
 

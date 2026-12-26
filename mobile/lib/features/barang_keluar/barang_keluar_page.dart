@@ -1,26 +1,6 @@
 import 'package:flutter/material.dart';
 
-class _OutboundItem {
-  final String code;
-  final String date;
-  final String sparepartName;
-  final String departmentRequest;
-  final String branch;
-  final int qtyOut;
-  final int finalStock;
-  final String status; // 'Selesai', 'Menipis', 'Kritis'
-
-  const _OutboundItem({
-    required this.code,
-    required this.date,
-    required this.sparepartName,
-    required this.departmentRequest,
-    required this.branch,
-    required this.qtyOut,
-    required this.finalStock,
-    required this.status,
-  });
-}
+import '../../services/api.service.dart';
 
 class BarangKeluarPage extends StatefulWidget {
   const BarangKeluarPage({super.key});
@@ -31,65 +11,24 @@ class BarangKeluarPage extends StatefulWidget {
 
 class _BarangKeluarPageState extends State<BarangKeluarPage> {
   final TextEditingController _searchController = TextEditingController();
-  String _searchQuery = '';
-  String _selectedDate = 'Semua Tanggal';
-  String _selectedBranch = 'Semua Cabang';
-  String _selectedStatus = 'Semua Status';
-  int _currentPage = 1;
-  static const int _pageSize = 3;
 
-  final List<_OutboundItem> _items = [
-    const _OutboundItem(
-      code: 'BK-001',
-      date: '15 Juni 2026',
-      sparepartName: 'Kampas Rem Depan',
-      departmentRequest: 'Dept. Service • REQ-DEP-101',
-      branch: 'Cabang Bandung',
-      qtyOut: 20,
-      finalStock: 430,
-      status: 'Selesai',
-    ),
-    const _OutboundItem(
-      code: 'BK-002',
-      date: '15 Juni 2026',
-      sparepartName: 'Oli Mesin 10W-30',
-      departmentRequest: 'Dept. Operasional • REQ-DEP-102',
-      branch: 'Cabang Jakarta',
-      qtyOut: 15,
-      finalStock: 25,
-      status: 'Menipis',
-    ),
-    const _OutboundItem(
-      code: 'BK-003',
-      date: '14 Juni 2026',
-      sparepartName: 'Busi TVS Original',
-      departmentRequest: 'Dept. Bengkel • REQ-DEP-103',
-      branch: 'Cabang Bekasi',
-      qtyOut: 10,
-      finalStock: 8,
-      status: 'Kritis',
-    ),
-    const _OutboundItem(
-      code: 'BK-004',
-      date: '14 Juni 2026',
-      sparepartName: 'Filter Udara',
-      departmentRequest: 'Dept. Distribusi • REQ-DEP-104',
-      branch: 'Cabang Surabaya',
-      qtyOut: 25,
-      finalStock: 120,
-      status: 'Selesai',
-    ),
-    const _OutboundItem(
-      code: 'BK-005',
-      date: '13 Juni 2026',
-      sparepartName: 'Rantai Motor',
-      departmentRequest: 'Dept. Service • REQ-DEP-105',
-      branch: 'Cabang Cimahi',
-      qtyOut: 12,
-      finalStock: 18,
-      status: 'Menipis',
-    ),
-  ];
+  List<Map<String, dynamic>> _requests = [];
+  List<Map<String, dynamic>> _spareparts = [];
+  List<Map<String, dynamic>> _departments = [];
+
+  bool _isLoading = true;
+  bool _isSubmitting = false;
+  bool _isAdmin = false;
+  String? _errorMessage;
+
+  String _searchQuery = '';
+  String _selectedStatus = 'all';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadData();
+  }
 
   @override
   void dispose() {
@@ -97,1208 +36,805 @@ class _BarangKeluarPageState extends State<BarangKeluarPage> {
     super.dispose();
   }
 
-  String _formatNumber(int number) {
-    final s = number.toString();
-    final buffer = StringBuffer();
-    for (int i = 0; i < s.length; i++) {
-      if (i > 0 && (s.length - i) % 3 == 0) buffer.write('.');
-      buffer.write(s[i]);
+  Future<void> _loadData() async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final results = await Future.wait([
+        ApiService.getOutgoingRequests(),
+        ApiService.getSpareparts(),
+        ApiService.getUser(),
+      ]);
+
+      final outgoingList = results[0] as List<Map<String, dynamic>>;
+      final sparepartList = results[1] as List<Map<String, dynamic>>;
+      final userMap = results[2] as Map<String, dynamic>;
+
+      final deptMap = <int, Map<String, dynamic>>{};
+      for (final req in outgoingList) {
+        final dept = req['department'];
+        if (dept is Map<String, dynamic> && dept['id'] != null) {
+          final id = (dept['id'] as num).toInt();
+          deptMap[id] = {
+            'id': id,
+            'name': dept['name']?.toString() ?? 'Departemen #$id',
+          };
+        }
+      }
+
+      if (deptMap.isEmpty) {
+        deptMap[1] = {'id': 1, 'name': 'Produksi'};
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _requests = outgoingList;
+        _spareparts = sparepartList;
+        _departments = deptMap.values.toList()
+          ..sort((a, b) => a['name'].toString().compareTo(b['name'].toString()));
+        _isAdmin = (userMap['role']?.toString().toLowerCase() ?? '') == 'admin';
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = e.toString().replaceFirst('Exception: ', '');
+        _isLoading = false;
+      });
     }
-    return buffer.toString();
   }
 
-  List<_OutboundItem> get _filteredItems {
+  int _extractStock(Map<String, dynamic> sparepart) {
+    final inventories = sparepart['inventories'];
+    if (inventories is List) {
+      return inventories.fold<int>(
+        0,
+        (sum, inv) => sum + ((inv['quantity'] as num?)?.toInt() ?? 0),
+      );
+    }
+    return (sparepart['total_stock'] as num?)?.toInt() ??
+        (sparepart['stock'] as num?)?.toInt() ??
+        0;
+  }
+
+  List<Map<String, dynamic>> get _filteredRequests {
     final q = _searchQuery.trim().toLowerCase();
-    return _items.where((item) {
-      final matchQuery = q.isEmpty ||
-          item.code.toLowerCase().contains(q) ||
-          item.sparepartName.toLowerCase().contains(q) ||
-          item.departmentRequest.toLowerCase().contains(q) ||
-          item.branch.toLowerCase().contains(q);
+    return _requests.where((req) {
+      final status = (req['status']?.toString() ?? '').toLowerCase();
+      if (_selectedStatus != 'all' && status != _selectedStatus) {
+        return false;
+      }
 
-      final matchDate =
-          _selectedDate == 'Semua Tanggal' || item.date == _selectedDate;
+      if (q.isEmpty) return true;
 
-      final matchBranch =
-          _selectedBranch == 'Semua Cabang' || item.branch == _selectedBranch;
+      final code = (req['request_code']?.toString() ?? '').toLowerCase();
+      final dept =
+          (req['department']?['name']?.toString() ?? '').toLowerCase();
+      final notes = (req['notes']?.toString() ?? '').toLowerCase();
+      final items = req['items'] as List<dynamic>? ?? [];
+      final itemMatch = items.any((item) {
+        final name = (item['sparepart']?['name']?.toString() ?? '').toLowerCase();
+        return name.contains(q);
+      });
 
-      final matchStatus =
-          _selectedStatus == 'Semua Status' || item.status == _selectedStatus;
-
-      return matchQuery && matchDate && matchBranch && matchStatus;
+      return code.contains(q) || dept.contains(q) || notes.contains(q) || itemMatch;
     }).toList();
   }
 
-  void _onDrawerTap(String menu) {
-  Navigator.pop(context);
-
-  // Jika sedang berada di halaman Dashboard, tidak perlu pindah lagi
-  if (menu == 'Dashboard') return;
-
-  if (menu == 'Data Sparepart') {
-    Navigator.pushReplacementNamed(context, '/sparepart');
-    return;
+  int _countByStatus(String status) {
+    return _requests
+        .where((r) => (r['status']?.toString().toLowerCase() ?? '') == status)
+        .length;
   }
 
-  if (menu == 'Barang Masuk') {
-    Navigator.pushReplacementNamed(context, '/barang-masuk');
-    return;
-  }
-
-  if (menu == 'Barang Keluar') {
-    Navigator.pushReplacementNamed(context, '/barang-keluar');
-    return;
-  }
-
-  ScaffoldMessenger.of(context).hideCurrentSnackBar();
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-      backgroundColor: const Color(0xFF101826),
-      content: Text(
-        'Menu "$menu" belum diaktifkan.',
-        style: const TextStyle(color: Colors.white),
-      ),
-      duration: const Duration(seconds: 2),
-    ),
-  );
-}
-
-  void _approveDeptRequest(int index) {
-    final item = _items[index];
-    setState(() {
-      _items[index] = _OutboundItem(
-        code: item.code,
-        date: item.date,
-        sparepartName: item.sparepartName,
-        departmentRequest: '${item.departmentRequest.split('•').first.trim()} • Disetujui',
-        branch: item.branch,
-        qtyOut: item.qtyOut,
-        finalStock: item.finalStock,
-        status: 'Selesai',
-      );
-    });
-
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+  void _showMessage(String message, {bool isError = false}) {
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        backgroundColor: const Color(0xFF101826),
-        content: Text(
-          'Permintaan departemen untuk ${item.code} (${item.sparepartName}) disetujui.',
-          style: const TextStyle(color: Colors.white),
-        ),
-        duration: const Duration(seconds: 2),
+        content: Text(message, style: const TextStyle(color: Colors.white)),
+        backgroundColor:
+            isError ? const Color(0xFFDC2626) : const Color(0xFF10B981),
+        behavior: SnackBarBehavior.floating,
       ),
     );
   }
 
-  void _showDetailDialog(_OutboundItem item) {
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF101826),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: const BorderSide(color: Color(0xFF1E293B)),
-        ),
-        title: Text(
-          'Detail Barang Keluar • ${item.code}',
-          style: const TextStyle(color: Colors.white, fontSize: 16),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              item.sparepartName,
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
+  Future<void> _handleValidate({
+    required int outgoingRequestId,
+    required String requestCode,
+    required String status,
+  }) async {
+    String? notes;
+
+    if (status == 'rejected') {
+      final controller = TextEditingController();
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: const Color(0xFF101826),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: const BorderSide(color: Color(0xFF1E293B)),
+          ),
+          title: const Text(
+            'Tolak Pengajuan',
+            style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Masukkan alasan penolakan untuk $requestCode. Stok tidak akan berubah.',
+                style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
               ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: controller,
+                maxLines: 3,
+                style: const TextStyle(color: Colors.white, fontSize: 13),
+                decoration: InputDecoration(
+                  hintText: 'Alasan penolakan...',
+                  hintStyle: const TextStyle(color: Color(0xFF64748B)),
+                  filled: true,
+                  fillColor: const Color(0xFF0C1322),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: const BorderSide(color: Color(0xFF1E293B)),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Batal', style: TextStyle(color: Color(0xFF94A3B8))),
             ),
-            const SizedBox(height: 8),
-            Text(
-              'Permintaan Departemen: ${item.departmentRequest}',
-              style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
-            ),
-            Text(
-              'Cabang Tujuan: ${item.branch}',
-              style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
-            ),
-            Text(
-              'Jumlah Keluar: ${_formatNumber(item.qtyOut)}',
-              style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
-            ),
-            Text(
-              'Stok Akhir: ${_formatNumber(item.finalStock)}',
-              style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
-            ),
-            Text(
-              'Tanggal: ${item.date} • Status: ${item.status}',
-              style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFEF4444)),
+              onPressed: () {
+                if (controller.text.trim().isEmpty) return;
+                Navigator.pop(ctx, true);
+              },
+              child: const Text('Konfirmasi Tolak', style: TextStyle(color: Colors.white)),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text(
-              'Tutup',
-              style: TextStyle(color: Color(0xFFEF4444)),
-            ),
+      );
+
+      if (confirmed != true) return;
+      notes = controller.text.trim();
+    } else {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: const Color(0xFF101826),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: const BorderSide(color: Color(0xFF1E293B)),
           ),
-        ],
+          title: const Text(
+            'Setujui Barang Keluar',
+            style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+          ),
+          content: Text(
+            'Setujui dan keluarkan barang untuk $requestCode? Stok gudang akan otomatis berkurang.',
+            style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Batal', style: TextStyle(color: Color(0xFF94A3B8))),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981)),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Setuju', style: TextStyle(color: Colors.white)),
+            ),
+          ],
+        ),
+      );
+
+      if (confirmed != true) return;
+    }
+
+    setState(() => _isSubmitting = true);
+
+    try {
+      await ApiService.validateOutgoingRequest(
+        outgoingRequestId: outgoingRequestId,
+        status: status,
+        notes: notes,
+      );
+      _showMessage(
+        status == 'approved'
+            ? 'Permintaan $requestCode berhasil disetujui & stok diperbarui.'
+            : 'Permintaan $requestCode ditolak tanpa mengubah stok.',
+      );
+      await _loadData();
+    } catch (e) {
+      _showMessage(e.toString().replaceFirst('Exception: ', ''), isError: true);
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
+    }
+  }
+
+  Future<void> _openCreateDialog() async {
+    if (_spareparts.isEmpty) {
+      _showMessage('Master sparepart belum tersedia.', isError: true);
+      return;
+    }
+
+    int? selectedDeptId =
+        _departments.isNotEmpty ? (_departments.first['id'] as int) : 1;
+    int? selectedSparepartId;
+    final qtyController = TextEditingController(text: '1');
+    final notesController = TextEditingController();
+    String? formError;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF101826),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final selectedPart = _spareparts.firstWhere(
+              (sp) => (sp['id'] as num?)?.toInt() == selectedSparepartId,
+              orElse: () => <String, dynamic>{},
+            );
+            final availableStock =
+                selectedPart.isNotEmpty ? _extractStock(selectedPart) : 0;
+
+            return Padding(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                20,
+                20,
+                MediaQuery.of(ctx).viewInsets.bottom + 24,
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'Ajukan Barang Keluar',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Pengajuan baru berstatus PENDING hingga disetujui admin.',
+                      style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+                    ),
+                    const SizedBox(height: 16),
+                    DropdownButtonFormField<int>(
+                      initialValue: selectedDeptId,
+                      dropdownColor: const Color(0xFF0C1322),
+                      style: const TextStyle(color: Colors.white, fontSize: 13),
+                      decoration: _inputDecoration('Departemen Tujuan'),
+                      items: _departments.map((d) {
+                        return DropdownMenuItem<int>(
+                          value: d['id'] as int,
+                          child: Text(d['name'].toString()),
+                        );
+                      }).toList(),
+                      onChanged: (val) => setSheetState(() => selectedDeptId = val),
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<int>(
+                      initialValue: selectedSparepartId,
+                      dropdownColor: const Color(0xFF0C1322),
+                      style: const TextStyle(color: Colors.white, fontSize: 13),
+                      decoration: _inputDecoration('Pilih Sparepart'),
+                      items: _spareparts.map((sp) {
+                        final id = (sp['id'] as num).toInt();
+                        final name = sp['name']?.toString() ?? '-';
+                        final stock = _extractStock(sp);
+                        return DropdownMenuItem<int>(
+                          value: id,
+                          child: Text(
+                            '$name (Stok: $stock)',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        );
+                      }).toList(),
+                      onChanged: (val) => setSheetState(() {
+                        selectedSparepartId = val;
+                        formError = null;
+                      }),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: qtyController,
+                      keyboardType: TextInputType.number,
+                      style: const TextStyle(color: Colors.white, fontSize: 13),
+                      decoration: _inputDecoration(
+                        selectedSparepartId != null
+                            ? 'Jumlah Diminta (Maks: $availableStock)'
+                            : 'Jumlah Diminta',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: notesController,
+                      maxLines: 2,
+                      style: const TextStyle(color: Colors.white, fontSize: 13),
+                      decoration: _inputDecoration('Catatan (Opsional)'),
+                    ),
+                    if (formError != null) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        formError!,
+                        style: const TextStyle(color: Color(0xFFFCA5A5), fontSize: 12),
+                      ),
+                    ],
+                    const SizedBox(height: 16),
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFEF4444),
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      onPressed: _isSubmitting
+                          ? null
+                          : () async {
+                              final qty = int.tryParse(qtyController.text.trim()) ?? 0;
+                              if (selectedDeptId == null) {
+                                setSheetState(() => formError = 'Departemen wajib dipilih.');
+                                return;
+                              }
+                              if (selectedSparepartId == null) {
+                                setSheetState(() => formError = 'Sparepart wajib dipilih.');
+                                return;
+                              }
+                              if (qty <= 0) {
+                                setSheetState(() => formError = 'Jumlah minimal 1.');
+                                return;
+                              }
+                              if (availableStock > 0 && qty > availableStock) {
+                                setSheetState(() => formError = 'Jumlah melebihi stok tersedia ($availableStock).');
+                                return;
+                              }
+
+                              setSheetState(() => formError = null);
+                              setState(() => _isSubmitting = true);
+
+                              try {
+                                await ApiService.createOutgoingRequest(
+                                  departmentId: selectedDeptId!,
+                                  notes: notesController.text.trim().isEmpty
+                                      ? null
+                                      : notesController.text.trim(),
+                                  items: [
+                                    {
+                                      'sparepart_id': selectedSparepartId,
+                                      'quantity_requested': qty,
+                                    },
+                                  ],
+                                );
+                                if (!ctx.mounted) return;
+                                Navigator.pop(ctx);
+                                _showMessage('Permintaan barang keluar berhasil diajukan (PENDING).');
+                                await _loadData();
+                              } catch (e) {
+                                setSheetState(() {
+                                  formError = e.toString().replaceFirst('Exception: ', '');
+                                });
+                              } finally {
+                                if (mounted) {
+                                  setState(() => _isSubmitting = false);
+                                }
+                              }
+                            },
+                      child: Text(
+                        _isSubmitting ? 'Menyimpan...' : 'Simpan Pengajuan',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  InputDecoration _inputDecoration(String label) {
+    return InputDecoration(
+      labelText: label,
+      labelStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+      filled: true,
+      fillColor: const Color(0xFF0C1322),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: const BorderSide(color: Color(0xFF1E293B)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: const BorderSide(color: Color(0xFFEF4444)),
       ),
     );
+  }
+
+  Color _statusColor(String status) {
+    switch (status.toLowerCase()) {
+      case 'issued':
+      case 'approved':
+        return const Color(0xFF10B981);
+      case 'rejected':
+        return const Color(0xFFEF4444);
+      default:
+        return const Color(0xFFF59E0B);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final filtered = _filteredItems;
-    final totalPages = (filtered.length / _pageSize).ceil().clamp(1, 999);
-    final safePage = _currentPage.clamp(1, totalPages);
-    final startIdx = (safePage - 1) * _pageSize;
-    final pagedItems = filtered.skip(startIdx).take(_pageSize).toList();
+    final filtered = _filteredRequests;
 
     return Scaffold(
       backgroundColor: const Color(0xFF090E1A),
-      drawer: _buildNavigationDrawer(),
       appBar: AppBar(
         backgroundColor: const Color(0xFF0C1322),
         foregroundColor: Colors.white,
         elevation: 0,
-        titleSpacing: 4,
-        title: Row(
-          children: [
-            Container(
-              width: 30,
-              height: 30,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: const Color(0xFFEF4444),
-                borderRadius: BorderRadius.circular(7),
-              ),
-              child: const Text(
-                'PS',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'SPAREPART ENTERPRISE',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 0.5,
-                  ),
-                ),
-                Text(
-                  'DEALER MANAGEMENT',
-                  style: TextStyle(
-                    fontSize: 9,
-                    letterSpacing: 0.7,
-                    color: Color(0xFF64748B),
-                  ),
-                ),
-              ],
-            ),
-          ],
+        title: const Text(
+          'Barang Keluar',
+          style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
         ),
         actions: [
-          Stack(
-            alignment: Alignment.center,
-            children: [
-              IconButton(
-                icon: const Icon(Icons.notifications_none_rounded),
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      backgroundColor: Color(0xFF101826),
-                      content: Text('4 notifikasi transaksi keluar'),
-                    ),
-                  );
-                },
-              ),
-              Positioned(
-                top: 10,
-                right: 10,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFEF4444),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Text(
-                    '4',
-                    style: TextStyle(
-                      fontSize: 9,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: CircleAvatar(
-              radius: 15,
-              backgroundColor: const Color(0xFFEF4444),
-              child: const Text(
-                'S',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
-                ),
-              ),
-            ),
+          IconButton(
+            icon: const Icon(Icons.refresh_rounded),
+            onPressed: _isLoading ? null : _loadData,
+            tooltip: 'Muat ulang',
           ),
         ],
       ),
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          return SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Barang Keluar',
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  'Catat dan kelola sparepart motor TVS yang keluar dari gudang ke cabang atau unit tujuan secara terstruktur dan real-time.',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Color(0xFF94A3B8),
-                  ),
-                ),
-                const SizedBox(height: 20),
-
-                // 4 Summary Cards
-                _buildSummarySection(constraints.maxWidth),
-                const SizedBox(height: 20),
-
-                // Search & Filter Bar
-                _buildFilterPanel(constraints.maxWidth),
-                const SizedBox(height: 16),
-
-                // Outbound Table with Permintaan Departemen column
-                _buildTableCard(
-                  filtered: filtered,
-                  pagedItems: pagedItems,
-                  safePage: safePage,
-                  totalPages: totalPages,
-                  startIdx: startIdx,
-                ),
-              ],
-            ),
-          );
-        },
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _isLoading ? null : _openCreateDialog,
+        backgroundColor: const Color(0xFFEF4444),
+        foregroundColor: Colors.white,
+        icon: const Icon(Icons.add),
+        label: const Text('Ajukan'),
       ),
+      body: _isLoading
+          ? const Center(
+              child: CircularProgressIndicator(color: Color(0xFFEF4444)),
+            )
+          : _errorMessage != null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.error_outline, color: Color(0xFFEF4444), size: 42),
+                        const SizedBox(height: 12),
+                        Text(
+                          _errorMessage!,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Color(0xFFFCA5A5), fontSize: 13),
+                        ),
+                        const SizedBox(height: 16),
+                        ElevatedButton(
+                          style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFEF4444)),
+                          onPressed: _loadData,
+                          child: const Text('Coba Lagi', style: TextStyle(color: Colors.white)),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              : RefreshIndicator(
+                  color: const Color(0xFFEF4444),
+                  onRefresh: _loadData,
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
+                    children: [
+                      Row(
+                        children: [
+                          _buildSummaryTile('Pending', _countByStatus('pending'), const Color(0xFFF59E0B)),
+                          const SizedBox(width: 10),
+                          _buildSummaryTile('Issued', _countByStatus('issued'), const Color(0xFF10B981)),
+                          const SizedBox(width: 10),
+                          _buildSummaryTile('Rejected', _countByStatus('rejected'), const Color(0xFFEF4444)),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      TextField(
+                        controller: _searchController,
+                        onChanged: (v) => setState(() => _searchQuery = v),
+                        style: const TextStyle(color: Colors.white, fontSize: 13),
+                        decoration: InputDecoration(
+                          hintText: 'Cari kode, departemen, atau sparepart...',
+                          hintStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                          prefixIcon: const Icon(Icons.search, color: Color(0xFF64748B), size: 18),
+                          filled: true,
+                          fillColor: const Color(0xFF101826),
+                          contentPadding: const EdgeInsets.symmetric(vertical: 11),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: const BorderSide(color: Color(0xFF1E293B)),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: const BorderSide(color: Color(0xFFEF4444)),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            _buildStatusChip('all', 'Semua'),
+                            _buildStatusChip('pending', 'Pending'),
+                            _buildStatusChip('issued', 'Issued'),
+                            _buildStatusChip('rejected', 'Rejected'),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      if (filtered.isEmpty)
+                        Container(
+                          padding: const EdgeInsets.all(28),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF101826),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: const Color(0xFF1E293B)),
+                          ),
+                          child: const Text(
+                            'Belum ada permintaan barang keluar.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+                          ),
+                        )
+                      else
+                        ...filtered.map(_buildRequestCard),
+                    ],
+                  ),
+                ),
     );
   }
 
-  Widget _buildNavigationDrawer() {
-    return Drawer(
-      backgroundColor: const Color(0xFF0C1322),
-      child: SafeArea(
+  Widget _buildSummaryTile(String label, int count, Color accent) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: const Color(0xFF101826),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: const Color(0xFF1E293B)),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _drawerSection('OVERVIEW', topPadding: 16),
-            _drawerItem(
-              icon: Icons.grid_view_rounded,
-              title: 'Dashboard',
-              isSelected: false,
-            ),
-            _drawerSection('INVENTORY', topPadding: 18),
-            _drawerItem(
-              icon: Icons.inventory_2_outlined,
-              title: 'Data Sparepart',
-              isSelected: false,
-            ),
-            _drawerSection('PERMINTAAN', topPadding: 18),
-            _drawerItem(
-              icon: Icons.move_to_inbox_outlined,
-              title: 'Barang Masuk',
-              isSelected: false,
-            ),
-            _drawerItem(
-              icon: Icons.shopping_cart_outlined,
-              title: 'Barang Keluar',
-              isSelected: true,
-            ),
-            const Spacer(),
-            const Divider(color: Color(0xFF1E293B), height: 1),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 16,
-                    backgroundColor: const Color(0xFF1E293B),
-                    child: const Text(
-                      'SA',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  const Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Super Admin',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.white,
-                        ),
-                      ),
-                      Text(
-                        'Administrator',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: Color(0xFF64748B),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+            Text(
+              label.toUpperCase(),
+              style: const TextStyle(
+                color: Color(0xFF94A3B8),
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.6,
               ),
             ),
-            ListTile(
-              dense: true,
-              leading: const Icon(Icons.logout, color: Color(0xFFEF4444), size: 18),
-              title: const Text(
-                'Logout',
-                style: TextStyle(color: Color(0xFFEF4444), fontSize: 13),
+            const SizedBox(height: 6),
+            Text(
+              '$count',
+              style: TextStyle(
+                color: accent,
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
               ),
-              onTap: () {
-                Navigator.pop(context);
-                Navigator.pushReplacementNamed(context, '/');
-              },
             ),
-            const SizedBox(height: 8),
           ],
         ),
       ),
     );
   }
 
-  Widget _drawerSection(String text, {double topPadding = 12}) {
+  Widget _buildStatusChip(String value, String label) {
+    final active = _selectedStatus == value;
     return Padding(
-      padding: EdgeInsets.fromLTRB(16, topPadding, 16, 8),
-      child: Text(
-        text,
-        style: const TextStyle(
-          fontSize: 10,
-          fontWeight: FontWeight.w600,
-          letterSpacing: 1,
-          color: Color(0xFF64748B),
+      padding: const EdgeInsets.only(right: 8),
+      child: ChoiceChip(
+        label: Text(
+          label,
+          style: TextStyle(
+            color: active ? Colors.white : const Color(0xFF94A3B8),
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+          ),
         ),
-      ),
-    );
-  }
-
-  Widget _drawerItem({
-    required IconData icon,
-    required String title,
-    required bool isSelected,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-      child: Container(
-        decoration: isSelected
-            ? BoxDecoration(
-                color: const Color(0xFFEF4444),
-                borderRadius: BorderRadius.circular(8),
-              )
-            : null,
-        child: ListTile(
-          dense: true,
-          leading: Icon(
-            icon,
-            color: isSelected ? Colors.white : const Color(0xFF94A3B8),
-            size: 18,
-          ),
-          title: Text(
-            title,
-            style: TextStyle(
-              color: isSelected ? Colors.white : const Color(0xFFCBD5E1),
-              fontSize: 13,
-              fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
-            ),
-          ),
-          onTap: () => _onDrawerTap(title),
+        selected: active,
+        selectedColor: const Color(0xFFEF4444),
+        backgroundColor: const Color(0xFF101826),
+        side: BorderSide(
+          color: active ? const Color(0xFFEF4444) : const Color(0xFF1E293B),
         ),
+        onSelected: (_) => setState(() => _selectedStatus = value),
       ),
     );
   }
 
-  Widget _buildSummarySection(double totalWidth) {
-    final cards = [
-      _buildSummaryCard(
-        title: 'Barang Keluar Hari Ini',
-        value: '0',
-        valueColor: const Color(0xFF3B82F6),
-        icon: Icons.apps_rounded,
-        iconColor: const Color(0xFF3B82F6),
-      ),
-      _buildSummaryCard(
-        title: 'Transaksi Keluar',
-        value: '0',
-        valueColor: const Color(0xFF10B981),
-        icon: Icons.check_circle_outline,
-        iconColor: const Color(0xFF10B981),
-      ),
-      _buildSummaryCard(
-        title: 'Cabang Tujuan',
-        value: '0',
-        valueColor: const Color(0xFFF59E0B),
-        icon: Icons.warning_amber_rounded,
-        iconColor: const Color(0xFFF59E0B),
-      ),
-      _buildSummaryCard(
-        title: 'Stok Kritis Terdampak',
-        value: '0',
-        valueColor: const Color(0xFFEF4444),
-        badgeText: 'Alert',
-        badgeColor: const Color(0xFFEF4444),
-        icon: Icons.warning_amber_rounded,
-        iconColor: const Color(0xFFEF4444),
-      ),
-    ];
+  Widget _buildRequestCard(Map<String, dynamic> req) {
+    final id = (req['id'] as num?)?.toInt() ?? 0;
+    final code = req['request_code']?.toString() ?? '-';
+    final status = req['status']?.toString() ?? 'pending';
+    final statusColor = _statusColor(status);
+    final deptName = req['department']?['name']?.toString() ?? '-';
+    final requesterName = req['requester']?['name']?.toString() ?? '-';
+    final notes = req['notes']?.toString();
+    final items = req['items'] as List<dynamic>? ?? [];
+    final validation = req['validation'] as Map<String, dynamic>?;
 
-    if (totalWidth >= 1050) {
-      return Row(
-        children: [
-          Expanded(child: cards[0]),
-          const SizedBox(width: 14),
-          Expanded(child: cards[1]),
-          const SizedBox(width: 14),
-          Expanded(child: cards[2]),
-          const SizedBox(width: 14),
-          Expanded(child: cards[3]),
-        ],
-      );
-    }
-
-    if (totalWidth >= 600) {
-      return Column(
-        children: [
-          Row(
-            children: [
-              Expanded(child: cards[0]),
-              const SizedBox(width: 12),
-              Expanded(child: cards[1]),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(child: cards[2]),
-              const SizedBox(width: 12),
-              Expanded(child: cards[3]),
-            ],
-          ),
-        ],
-      );
-    }
-
-    return Column(
-      children: [
-        cards[0],
-        const SizedBox(height: 12),
-        cards[1],
-        const SizedBox(height: 12),
-        cards[2],
-        const SizedBox(height: 12),
-        cards[3],
-      ],
-    );
-  }
-
-  Widget _buildSummaryCard({
-    required String title,
-    required String value,
-    required Color valueColor,
-    required IconData icon,
-    required Color iconColor,
-    String? badgeText,
-    Color? badgeColor,
-  }) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: const Color(0xFF101826),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: const Color(0xFF1E293B)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Container(
-                padding: const EdgeInsets.all(7),
-                decoration: BoxDecoration(
-                  color: iconColor.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(7),
+              Expanded(
+                child: Text(
+                  code,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
-                child: Icon(icon, size: 17, color: iconColor),
               ),
-              if (badgeText != null && badgeColor != null)
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: badgeColor.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(5),
-                  ),
-                  child: Text(
-                    badgeText,
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
-                      color: badgeColor,
-                    ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: statusColor.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  status.toUpperCase(),
+                  style: TextStyle(
+                    color: statusColor,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
+              ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 6),
           Text(
-            title,
-            style: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+            'Dept: $deptName • Pemohon: $requesterName',
+            style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
           ),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-              color: valueColor,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildFilterPanel(double totalWidth) {
-    final isWide = totalWidth >= 950;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: const Color(0xFF101826),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFF1E293B)),
-      ),
-      child: isWide
-          ? Row(
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: _buildFilterGroup(
-                    label: 'PENCARIAN',
-                    child: _searchBox(),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  flex: 1,
-                  child: _buildFilterGroup(
-                    label: 'TANGGAL',
-                    child: _buildDropdown(
-                      value: _selectedDate,
-                      items: const [
-                        'Semua Tanggal',
-                        '15 Juni 2026',
-                        '14 Juni 2026',
-                        '13 Juni 2026',
-                      ],
-                      onChanged: (v) => setState(() {
-                        _selectedDate = v!;
-                        _currentPage = 1;
-                      }),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  flex: 1,
-                  child: _buildFilterGroup(
-                    label: 'CABANG',
-                    child: _buildDropdown(
-                      value: _selectedBranch,
-                      items: const [
-                        'Semua Cabang',
-                        'Cabang Bandung',
-                        'Cabang Jakarta',
-                        'Cabang Bekasi',
-                        'Cabang Surabaya',
-                        'Cabang Cimahi',
-                      ],
-                      onChanged: (v) => setState(() {
-                        _selectedBranch = v!;
-                        _currentPage = 1;
-                      }),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  flex: 1,
-                  child: _buildFilterGroup(
-                    label: 'STATUS',
-                    child: _buildDropdown(
-                      value: _selectedStatus,
-                      items: const [
-                        'Semua Status',
-                        'Selesai',
-                        'Menipis',
-                        'Kritis',
-                      ],
-                      onChanged: (v) => setState(() {
-                        _selectedStatus = v!;
-                        _currentPage = 1;
-                      }),
-                    ),
-                  ),
-                ),
-              ],
-            )
-          : Column(
-              children: [
-                _buildFilterGroup(label: 'PENCARIAN', child: _searchBox()),
-                const SizedBox(height: 12),
-                Row(
+          if (items.isNotEmpty) ...[
+            const Divider(color: Color(0xFF1E293B), height: 18),
+            ...items.map((item) {
+              final sp = item['sparepart'] as Map<String, dynamic>?;
+              final name = sp?['name']?.toString() ?? 'Sparepart';
+              final unit = sp?['unit']?.toString() ?? 'pcs';
+              final qty = item['quantity_requested'] ?? 0;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Expanded(
-                      child: _buildFilterGroup(
-                        label: 'TANGGAL',
-                        child: _buildDropdown(
-                          value: _selectedDate,
-                          items: const [
-                            'Semua Tanggal',
-                            '15 Juni 2026',
-                            '14 Juni 2026',
-                            '13 Juni 2026',
-                          ],
-                          onChanged: (v) => setState(() {
-                            _selectedDate = v!;
-                            _currentPage = 1;
-                          }),
-                        ),
+                      child: Text(
+                        name,
+                        style: const TextStyle(color: Color(0xFFE2E8F0), fontSize: 13),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _buildFilterGroup(
-                        label: 'CABANG',
-                        child: _buildDropdown(
-                          value: _selectedBranch,
-                          items: const [
-                            'Semua Cabang',
-                            'Cabang Bandung',
-                            'Cabang Jakarta',
-                            'Cabang Bekasi',
-                            'Cabang Surabaya',
-                            'Cabang Cimahi',
-                          ],
-                          onChanged: (v) => setState(() {
-                            _selectedBranch = v!;
-                            _currentPage = 1;
-                          }),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _buildFilterGroup(
-                        label: 'STATUS',
-                        child: _buildDropdown(
-                          value: _selectedStatus,
-                          items: const [
-                            'Semua Status',
-                            'Selesai',
-                            'Menipis',
-                            'Kritis',
-                          ],
-                          onChanged: (v) => setState(() {
-                            _selectedStatus = v!;
-                            _currentPage = 1;
-                          }),
-                        ),
+                    Text(
+                      '$qty $unit',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
                       ),
                     ),
                   ],
                 ),
-              ],
+              );
+            }),
+          ],
+          if (notes != null && notes.trim().isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Catatan: $notes',
+              style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
             ),
-    );
-  }
-
-  Widget _searchBox() {
-    return TextField(
-      controller: _searchController,
-      onChanged: (v) => setState(() {
-        _searchQuery = v;
-        _currentPage = 1;
-      }),
-      style: const TextStyle(fontSize: 13, color: Colors.white),
-      decoration: InputDecoration(
-        hintText: 'Cari kode transaksi, nama sparepart, atau cabang tujuan...',
-        hintStyle: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-        prefixIcon: const Icon(Icons.search, size: 18, color: Color(0xFF64748B)),
-        filled: true,
-        fillColor: const Color(0xFF0C1322),
-        contentPadding: const EdgeInsets.symmetric(vertical: 10),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(6),
-          borderSide: const BorderSide(color: Color(0xFF1E293B)),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(6),
-          borderSide: const BorderSide(color: Color(0xFFEF4444)),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTableCard({
-    required List<_OutboundItem> filtered,
-    required List<_OutboundItem> pagedItems,
-    required int safePage,
-    required int totalPages,
-    required int startIdx,
-  }) {
-    final fromItem = filtered.isEmpty ? 0 : startIdx + 1;
-    final toItem = startIdx + pagedItems.length;
-
-    Color statusBg(String status) {
-      if (status == 'Selesai') {
-        return const Color(0xFF10B981).withValues(alpha: 0.2);
-      }
-      if (status == 'Menipis') {
-        return const Color(0xFFF59E0B).withValues(alpha: 0.2);
-      }
-      return const Color(0xFFEF4444).withValues(alpha: 0.2);
-    }
-
-    Color statusFg(String status) {
-      if (status == 'Selesai') return const Color(0xFF10B981);
-      if (status == 'Menipis') return const Color(0xFFFBBF24);
-      return const Color(0xFFEF4444);
-    }
-
-    return Container(
-      decoration: BoxDecoration(
-        color: const Color(0xFF101826),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFF1E293B)),
-      ),
-      child: Column(
-        children: [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: SizedBox(
-              width: 1240,
-              child: Table(
-                columnWidths: const {
-                  0: FlexColumnWidth(1.0), // Kode Keluar
-                  1: FlexColumnWidth(1.2), // Tanggal
-                  2: FlexColumnWidth(1.7), // Nama Sparepart
-                  3: FlexColumnWidth(2.0), // Permintaan Departemen
-                  4: FlexColumnWidth(1.4), // Cabang Tujuan
-                  5: FlexColumnWidth(1.0), // Jumlah Keluar
-                  6: FlexColumnWidth(1.1), // Stok Akhir
-                  7: FlexColumnWidth(1.1), // Status
-                  8: FlexColumnWidth(1.3), // Aksi
-                },
-                children: [
-                  TableRow(
-                    decoration: const BoxDecoration(
-                      color: Color(0xFF0C1322),
-                      border: Border(
-                        bottom: BorderSide(color: Color(0xFF1E293B)),
-                      ),
-                    ),
-                    children: [
-                      _tableHeaderCell('KODE KELUAR'),
-                      _tableHeaderCell('TANGGAL'),
-                      _tableHeaderCell('NAMA SPAREPART'),
-                      _tableHeaderCell('PERMINTAAN DEPARTEMEN'),
-                      _tableHeaderCell('CABANG TUJUAN'),
-                      _tableHeaderCell('JUMLAH'),
-                      _tableHeaderCell('STOK AKHIR'),
-                      _tableHeaderCell('STATUS'),
-                      _tableHeaderCell('AKSI', alignment: Alignment.center),
-                    ],
-                  ),
-                  if (pagedItems.isEmpty)
-                    TableRow(
-                      children: List.generate(
-                        9,
-                        (i) => Padding(
-                          padding: const EdgeInsets.all(20),
-                          child: i == 2
-                              ? const Text(
-                                  'Data barang keluar tidak ditemukan.',
-                                  style: TextStyle(color: Color(0xFF94A3B8)),
-                                )
-                              : const SizedBox.shrink(),
-                        ),
-                      ),
-                    )
-                  else
-                    ...pagedItems.map((item) {
-                      final actualIndex = _items.indexOf(item);
-                      return TableRow(
-                        decoration: const BoxDecoration(
-                          border: Border(
-                            bottom: BorderSide(
-                              color: Color(0xFF1E293B),
-                              width: 0.5,
-                            ),
-                          ),
-                        ),
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 14),
-                            child: Text(
-                              item.code,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFFEF4444),
-                              ),
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 14),
-                            child: Text(
-                              item.date,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: Color(0xFF94A3B8),
-                              ),
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 14),
-                            child: Text(
-                              item.sparepartName,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 14),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 8, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF0C1322),
-                                borderRadius: BorderRadius.circular(6),
-                                border: Border.all(
-                                    color: const Color(0xFF1E293B)),
-                              ),
-                              child: Text(
-                                item.departmentRequest,
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  color: Color(0xFFE2E8F0),
-                                ),
-                              ),
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 14),
-                            child: Text(
-                              item.branch,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: Color(0xFF94A3B8),
-                              ),
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 14),
-                            child: Text(
-                              _formatNumber(item.qtyOut),
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 14),
-                            child: Text(
-                              _formatNumber(item.finalStock),
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 14),
-                            child: Align(
-                              alignment: Alignment.centerLeft,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 10, vertical: 4),
-                                decoration: BoxDecoration(
-                                  color: statusBg(item.status),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Text(
-                                  item.status,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    color: statusFg(item.status),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 10),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                _tableActionButton(
-                                  Icons.help_outline,
-                                  onTap: () => _showDetailDialog(item),
-                                ),
-                                const SizedBox(width: 6),
-                                _tableActionButton(
-                                  Icons.check_circle_outline,
-                                  color: const Color(0xFF10B981),
-                                  onTap: actualIndex == -1
-                                      ? () {}
-                                      : () => _approveDeptRequest(actualIndex),
-                                ),
-                                const SizedBox(width: 6),
-                                _tableActionButton(
-                                  Icons.logout_outlined,
-                                  color: const Color(0xFFEF4444),
-                                  onTap: () => _showDetailDialog(item),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      );
-                    }),
-                ],
-              ),
+          ],
+          if (validation != null &&
+              validation['notes'] != null &&
+              validation['notes'].toString().trim().isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Validasi: ${validation['notes']}',
+              style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 12),
             ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            decoration: const BoxDecoration(
-              border: Border(top: BorderSide(color: Color(0xFF1E293B))),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          ],
+          if (status.toLowerCase() == 'pending' && _isAdmin) ...[
+            const SizedBox(height: 12),
+            Row(
               children: [
-                Text(
-                  'Menampilkan $fromItem–$toItem dari ${filtered.length} transaksi keluar',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: Color(0xFF64748B),
+                Expanded(
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF10B981),
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    onPressed: _isSubmitting
+                        ? null
+                        : () => _handleValidate(
+                              outgoingRequestId: id,
+                              requestCode: code,
+                              status: 'approved',
+                            ),
+                    child: const Text(
+                      'Setuju',
+                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                    ),
                   ),
                 ),
-                Row(
-                  children: [
-                    _pageButton(
-                      '<',
-                      disabled: safePage <= 1,
-                      onTap: safePage <= 1
-                          ? null
-                          : () => setState(() => _currentPage = safePage - 1),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFFFCA5A5),
+                      side: const BorderSide(color: Color(0xFFEF4444)),
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
                     ),
-                    const SizedBox(width: 4),
-                    ...List.generate(totalPages, (index) {
-                      final p = index + 1;
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 4),
-                        child: _pageButton(
-                          '$p',
-                          active: p == safePage,
-                          onTap: () => setState(() => _currentPage = p),
-                        ),
-                      );
-                    }),
-                    _pageButton(
-                      '>',
-                      disabled: safePage >= totalPages,
-                      onTap: safePage >= totalPages
-                          ? null
-                          : () => setState(() => _currentPage = safePage + 1),
+                    onPressed: _isSubmitting
+                        ? null
+                        : () => _handleValidate(
+                              outgoingRequestId: id,
+                              requestCode: code,
+                              status: 'rejected',
+                            ),
+                    child: const Text(
+                      'Tolak',
+                      style: TextStyle(fontWeight: FontWeight.w600),
                     ),
-                  ],
+                  ),
                 ),
               ],
             ),
-          ),
+          ],
         ],
-      ),
-    );
-  }
-
-  Widget _buildFilterGroup({required String label, required Widget child}) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 10,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0.8,
-            color: Color(0xFF64748B),
-          ),
-        ),
-        const SizedBox(height: 6),
-        child,
-      ],
-    );
-  }
-
-  Widget _buildDropdown({
-    required String value,
-    required List<String> items,
-    required ValueChanged<String?> onChanged,
-  }) {
-    return Container(
-      height: 38,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      decoration: BoxDecoration(
-        color: const Color(0xFF0C1322),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: const Color(0xFF1E293B)),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          value: value,
-          isExpanded: true,
-          dropdownColor: const Color(0xFF101826),
-          style: const TextStyle(fontSize: 12, color: Colors.white),
-          items: items
-              .map((e) => DropdownMenuItem(value: e, child: Text(e)))
-              .toList(),
-          onChanged: onChanged,
-        ),
-      ),
-    );
-  }
-
-  Widget _tableHeaderCell(String text,
-      {Alignment alignment = Alignment.centerLeft}) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      alignment: alignment,
-      child: Text(
-        text,
-        style: const TextStyle(
-          fontSize: 10,
-          fontWeight: FontWeight.w600,
-          letterSpacing: 0.8,
-          color: Color(0xFF64748B),
-        ),
-      ),
-    );
-  }
-
-  Widget _tableActionButton(
-    IconData icon, {
-    Color color = const Color(0xFF3B82F6),
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(6),
-      child: Container(
-        width: 28,
-        height: 28,
-        decoration: BoxDecoration(
-          color: const Color(0xFF0C1322),
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: const Color(0xFF1E293B)),
-        ),
-        child: Icon(icon, size: 14, color: color),
-      ),
-    );
-  }
-
-  Widget _pageButton(
-    String text, {
-    bool active = false,
-    bool disabled = false,
-    VoidCallback? onTap,
-  }) {
-    return InkWell(
-      onTap: disabled ? null : onTap,
-      borderRadius: BorderRadius.circular(4),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: active
-              ? const Color(0xFFEF4444)
-              : (disabled ? Colors.transparent : const Color(0xFF0C1322)),
-          borderRadius: BorderRadius.circular(4),
-          border: Border.all(
-            color: active ? const Color(0xFFEF4444) : const Color(0xFF1E293B),
-          ),
-        ),
-        child: Text(
-          text,
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-            color: active
-                ? Colors.white
-                : (disabled ? const Color(0xFF334155) : const Color(0xFF94A3B8)),
-          ),
-        ),
       ),
     );
   }
