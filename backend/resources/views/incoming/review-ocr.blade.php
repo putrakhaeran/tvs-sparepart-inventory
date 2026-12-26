@@ -262,6 +262,50 @@
         flex-wrap: wrap;
     }
 
+    .invoice-photo-card {
+        display: none;
+    }
+
+    .invoice-photo-wrap {
+        background: var(--bg-surface);
+        border: 1px solid var(--border-subtle);
+        border-radius: 10px;
+        padding: 0.75rem;
+        display: flex;
+        justify-content: center;
+    }
+
+    .invoice-photo-img {
+        max-width: 100%;
+        max-height: 360px;
+        border-radius: 8px;
+        object-fit: contain;
+        cursor: zoom-in;
+    }
+
+    .photo-lightbox {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(2, 6, 23, 0.88);
+        z-index: 80;
+        align-items: center;
+        justify-content: center;
+        padding: 1.5rem;
+        cursor: zoom-out;
+    }
+
+    .photo-lightbox.is-open {
+        display: flex;
+    }
+
+    .photo-lightbox img {
+        max-width: 95vw;
+        max-height: 92vh;
+        border-radius: 10px;
+        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
+    }
+
     @media (max-width: 820px) {
         .summary-two-col {
             grid-template-columns: 1fr;
@@ -383,6 +427,16 @@
             </section>
         </div>
 
+        <section id="invoicePhotoCard" class="surface-card invoice-photo-card">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.85rem;">
+                <h2 class="card-title" style="margin-bottom: 0;">Foto Faktur yang Dipindai</h2>
+                <span style="font-size: 0.74rem; color: var(--text-muted);">Klik gambar untuk memperbesar</span>
+            </div>
+            <div class="invoice-photo-wrap">
+                <img id="reviewInvoicePhoto" alt="Foto faktur hasil upload" class="invoice-photo-img">
+            </div>
+        </section>
+
         <section class="surface-card">
             <h2 class="card-title">Detail Sparepart Hasil OCR</h2>
 
@@ -490,4 +544,35 @@
             </form>
         </section>
     </div>
+
+    <div id="photoLightbox" class="photo-lightbox" onclick="this.classList.remove('is-open')">
+        <img id="photoLightboxImg" alt="Perbesar foto faktur">
+    </div>
 @endsection
+
+@push('scripts')
+<script>
+    (function () {
+        const previewData = sessionStorage.getItem('incoming_ocr_preview');
+        const card = document.getElementById('invoicePhotoCard');
+        const img = document.getElementById('reviewInvoicePhoto');
+        const lightbox = document.getElementById('photoLightbox');
+        const lightboxImg = document.getElementById('photoLightboxImg');
+
+        if (previewData && card && img) {
+            img.src = previewData;
+            card.style.display = 'block';
+            img.addEventListener('click', function () {
+                if (lightbox && lightboxImg) {
+                    lightboxImg.src = previewData;
+                    lightbox.classList.add('is-open');
+                }
+            });
+        }
+
+        document.getElementById('ocr-confirm-form')?.addEventListener('submit', function () {
+            sessionStorage.removeItem('incoming_ocr_preview');
+        });
+    })();
+</script>
+@endpush

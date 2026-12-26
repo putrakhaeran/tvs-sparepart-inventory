@@ -708,6 +708,17 @@
                 const sizeKb = Math.max(1, Math.round(finalFile.size / 1024));
                 fileName.textContent = finalFile.name + ' (' + sizeKb + ' KB)';
 
+                // Simpan preview ringan ke sessionStorage agar tetap tampil di halaman Review
+                const reader = new FileReader();
+                reader.onload = function () {
+                    try {
+                        sessionStorage.setItem('incoming_ocr_preview', String(reader.result || ''));
+                    } catch (e) {
+                        sessionStorage.removeItem('incoming_ocr_preview');
+                    }
+                };
+                reader.readAsDataURL(finalFile);
+
                 previewEmpty.style.display = 'none';
                 previewContainer.style.display = 'block';
                 processButton.disabled = false;
