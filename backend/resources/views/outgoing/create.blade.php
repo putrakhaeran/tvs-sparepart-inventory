@@ -262,17 +262,19 @@
                             <div class="item-row">
                                 <div class="item-col">
                                     <label class="item-col-label">Sparepart (Stok Tersedia)</label>
-                                    <select name="items[{{ $idx }}][sparepart_id]" class="field-control" required>
-                                        <option value="">-- Pilih Sparepart --</option>
+                                    <select name="items[{{ $idx }}][sparepart_id]" class="field-control sparepart-select" onchange="syncRowStockLimit(this)" required>
+                                        <option value="" data-stock="0">-- Pilih Sparepart --</option>
                                         @foreach ($spareparts ?? [] as $sparepart)
                                             @php
                                                 $stok = (int) ($sparepart->inventories?->sum('quantity') ?? $sparepart->stock ?? 0);
                                             @endphp
                                             <option
                                                 value="{{ $sparepart->id }}"
+                                                data-stock="{{ $stok }}"
+                                                @disabled($stok <= 0)
                                                 @selected((string) ($itemRow['sparepart_id'] ?? '') === (string) $sparepart->id)
                                             >
-                                                {{ $sparepart->name }} (Stok: {{ $stok }} {{ $sparepart->unit ?? 'pcs' }})
+                                                {{ $sparepart->name }} ({{ $stok > 0 ? "Stok: {$stok} " . ($sparepart->unit ?? 'pcs') : 'Stok Habis' }})
                                             </option>
                                         @endforeach
                                     </select>
@@ -285,7 +287,7 @@
                                         name="items[{{ $idx }}][quantity_requested]"
                                         value="{{ $itemRow['quantity_requested'] ?? 1 }}"
                                         min="1"
-                                        class="field-control"
+                                        class="field-control qty-input"
                                         required
                                     >
                                 </div>
@@ -309,7 +311,7 @@
 
                 <div class="form-footer-actions">
                     <button type="button" id="addItemBtn" class="btn-ui btn-ui-blue">+ Tambah Baris Sparepart</button>
-                    <button type="submit" class="btn-ui btn-ui-primary">Simpan Permintaan</button>
+                    <button type="submit" id="submitOutgoingBtn" class="btn-ui btn-ui-primary">Simpan Permintaan</button>
                 </div>
             </form>
         </section>
@@ -321,16 +323,36 @@
     let itemRowIndex = {{ count($oldItems) }};
 
     const sparepartOptionsHtml = `
-        <option value="">-- Pilih Sparepart --</option>
+        <option value="" data-stock="0">-- Pilih Sparepart --</option>
         @foreach ($spareparts ?? [] as $sparepart)
             @php
                 $stok = (int) ($sparepart->inventories?->sum('quantity') ?? $sparepart->stock ?? 0);
             @endphp
-            <option value="{{ $sparepart->id }}">
-                {{ e($sparepart->name) }} (Stok: {{ $stok }} {{ e($sparepart->unit ?? 'pcs') }})
+            <option value="{{ $sparepart->id }}" data-stock="{{ $stok }}" {{ $stok <= 0 ? 'disabled' : '' }}>
+                {{ e($sparepart->name) }} ({{ $stok > 0 ? 'Stok: ' . $stok . ' ' . e($sparepart->unit ?? 'pcs') : 'Stok Habis' }})
             </option>
         @endforeach
     `;
+
+    function syncRowStockLimit(selectEl) {
+        const row = selectEl.closest('.item-row');
+        const qtyInput = row?.querySelector('.qty-input');
+        const selectedOption = selectEl.options[selectEl.selectedIndex];
+        const maxStock = parseInt(selectedOption?.dataset?.stock || '0', 10);
+
+        if (!qtyInput) return;
+
+        if (maxStock > 0) {
+            qtyInput.max = String(maxStock);
+            if (parseInt(qtyInput.value || '1', 10) > maxStock) {
+                qtyInput.value = String(maxStock);
+            }
+        } else {
+            qtyInput.removeAttribute('max');
+        }
+    }
+
+    document.querySelectorAll('.sparepart-select').forEach(syncRowStockLimit);
 
     document.getElementById('addItemBtn')?.addEventListener('click', function () {
         const container = document.getElementById('sparepartRows');
@@ -341,13 +363,13 @@
         row.innerHTML = `
             <div class="item-col">
                 <label class="item-col-label">Sparepart (Stok Tersedia)</label>
-                <select name="items[${itemRowIndex}][sparepart_id]" class="field-control" required>
+                <select name="items[${itemRowIndex}][sparepart_id]" class="field-control sparepart-select" onchange="syncRowStockLimit(this)" required>
                     ${sparepartOptionsHtml}
                 </select>
             </div>
             <div class="item-col">
                 <label class="item-col-label">Jumlah Diminta</label>
-                <input type="number" name="items[${itemRowIndex}][quantity_requested]" value="1" min="1" class="field-control" required>
+                <input type="number" name="items[${itemRowIndex}][quantity_requested]" value="1" min="1" class="field-control qty-input" required>
             </div>
             <div class="item-col">
                 <label class="item-col-label">Catatan Item</label>
@@ -358,6 +380,14 @@
 
         container.appendChild(row);
         itemRowIndex++;
+    });
+
+    document.getElementById('outgoingCreateForm')?.addEventListener('submit', function () {
+        const submitBtn = document.getElementById('submitOutgoingBtn');
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Menyimpan...';
+        }
     });
 
     function removeItemRow(button) {
