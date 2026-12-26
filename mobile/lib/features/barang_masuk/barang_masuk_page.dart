@@ -1613,22 +1613,6 @@ class _BarangMasukPageState extends State<BarangMasukPage> {
                                   color: const Color(0xFFEF4444),
                                   onTap: () => _showDetailDialog(item),
                                 ),
-
-                                Text(
-                                  'Invoice: ${item.invoiceNumber}',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                Text(
-                                  'Tanggal Invoice: ${item.invoiceDate}',
-                                  style: const TextStyle(
-                                    color: Color(0xFF94A3B8),
-                                    fontSize: 12,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
                               ],
                             ),
                           ),
