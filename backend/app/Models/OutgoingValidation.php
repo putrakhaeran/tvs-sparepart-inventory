@@ -15,6 +15,18 @@ class OutgoingValidation extends Model
         'validated_at',
     ];
 
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'validated_at' => 'datetime',
+        ];
+    }
+
     public function outgoingRequest(): BelongsTo
     {
         return $this->belongsTo(OutgoingRequest::class);

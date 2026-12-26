@@ -3,9 +3,9 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Inventory;
 use App\Models\OutgoingRequest;
 use App\Models\OutgoingValidation;
-use App\Models\Inventory;
 use App\Models\StockTransaction;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -29,55 +29,69 @@ class OutgoingValidationController extends Controller
         ]);
 
         return DB::transaction(function () use ($request, $validated) {
-
             $outgoing = OutgoingRequest::with('items')
                 ->lockForUpdate()
                 ->findOrFail($validated['outgoing_request_id']);
 
-            if ($outgoing->status !== 'pending' ||
-                $outgoing->validation()->exists()) {
+            if ($outgoing->status !== 'pending' || $outgoing->validation()->exists()) {
                 throw ValidationException::withMessages([
                     'outgoing_request_id' => [
-                        'Permintaan sudah diproses.'
+                        'Permintaan sudah diproses.',
                     ],
                 ]);
             }
 
+            $now = now();
+
             if ($validated['status'] === 'approved') {
-
                 foreach ($outgoing->items as $item) {
+                    $neededQty = (int) $item->quantity_requested;
 
-                    $inventory = Inventory::where(
-                        'sparepart_id',
-                        $item->sparepart_id
-                    )->lockForUpdate()->first();
+                    $inventories = Inventory::where('sparepart_id', $item->sparepart_id)
+                        ->orderBy('id')
+                        ->lockForUpdate()
+                        ->get();
 
-                    if (!$inventory ||
-                        $inventory->quantity < $item->quantity_requested) {
+                    $availableQty = (int) $inventories->sum('quantity');
 
+                    if ($availableQty < $neededQty) {
                         throw ValidationException::withMessages([
                             'stock' => [
-                                'Stok sparepart tidak mencukupi.'
+                                'Stok sparepart tidak mencukupi.',
                             ],
                         ]);
                     }
 
-                    $stockBefore = $inventory->quantity;
+                    $remainingToDeduct = $neededQty;
 
-                    $inventory->quantity -= $item->quantity_requested;
-                    $inventory->save();
+                    foreach ($inventories as $inventory) {
+                        if ($remainingToDeduct <= 0) {
+                            break;
+                        }
 
-                    StockTransaction::create([
-                        'inventory_id' => $inventory->id,
-                        'outgoing_request_item_id' => $item->id,
-                        'transaction_type' => 'out',
-                        'quantity' => $item->quantity_requested,
-                        'stock_before' => $stockBefore,
-                        'stock_after' => $inventory->quantity,
-                        'performed_by' => $request->user()->id,
-                        'transaction_at' => now(),
-                        'notes' => $validated['notes'] ?? null,
-                    ]);
+                        $stockBefore = (int) $inventory->quantity;
+                        if ($stockBefore <= 0) {
+                            continue;
+                        }
+
+                        $deductQty = min($stockBefore, $remainingToDeduct);
+                        $inventory->quantity = $stockBefore - $deductQty;
+                        $inventory->save();
+
+                        StockTransaction::create([
+                            'inventory_id' => $inventory->id,
+                            'outgoing_request_item_id' => $item->id,
+                            'transaction_type' => 'out',
+                            'quantity' => $deductQty,
+                            'stock_before' => $stockBefore,
+                            'stock_after' => $inventory->quantity,
+                            'performed_by' => $request->user()->id,
+                            'transaction_at' => $now,
+                            'notes' => $validated['notes'] ?? null,
+                        ]);
+
+                        $remainingToDeduct -= $deductQty;
+                    }
                 }
             }
 
@@ -86,7 +100,7 @@ class OutgoingValidationController extends Controller
                 'validated_by' => $request->user()->id,
                 'status' => $validated['status'],
                 'notes' => $validated['notes'] ?? null,
-                'validated_at' => now(),
+                'validated_at' => $now,
             ]);
 
             $outgoing->update([
