@@ -2302,4 +2302,4 @@ class _OcrConfirmationDialogState
       ),
     );
   }
-}
+} 

@@ -4,8 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Models\Sparepart;
 use App\Models\SparepartCategory;
-use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class SparepartController extends Controller
@@ -61,5 +62,47 @@ class SparepartController extends Controller
         return redirect()
             ->route('sparepart.index')
             ->with('success', 'Kategori berhasil ditambahkan.');
+    }
+
+    public function adjustStock(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'sparepart_id' => ['required', 'integer', 'exists:spareparts,id'],
+            'delta' => ['required', 'integer', 'in:-1,1'],
+        ]);
+
+        DB::transaction(function () use ($validated) {
+            $sparepart = Sparepart::with('inventories')->findOrFail($validated['sparepart_id']);
+            $delta = (int) $validated['delta'];
+
+            if ($delta > 0) {
+                $inventory = $sparepart->inventories()->orderBy('id')->first();
+                if ($inventory) {
+                    $inventory->increment('quantity', $delta);
+                } else {
+                    $sparepart->inventories()->create(['quantity' => $delta]);
+                }
+            } else {
+                $remaining = abs($delta);
+                $batches = $sparepart->inventories()
+                    ->where('quantity', '>', 0)
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get();
+
+                foreach ($batches as $batch) {
+                    if ($remaining <= 0) {
+                        break;
+                    }
+                    $take = min($remaining, (int) $batch->quantity);
+                    $batch->decrement('quantity', $take);
+                    $remaining -= $take;
+                }
+            }
+        });
+
+        return redirect()
+            ->route('sparepart.index')
+            ->with('success', 'Stok sparepart berhasil diperbarui.');
     }
 }

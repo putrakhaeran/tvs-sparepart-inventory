@@ -77,4 +77,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/barang-masuk/validasi', [
         IncomingRequestController::class, 'validateReceipt',
     ])->name('incoming.validate');
+
+    Route::post('/sparepart/stok/adjust', [
+        SparepartController::class,
+        'adjustStock',
+    ])->name('sparepart.stock.adjust');
 });

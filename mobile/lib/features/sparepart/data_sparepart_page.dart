@@ -6,7 +6,9 @@ class _SparepartItem {
   final String name;
   final String category;
   final int stock;
+  final int minimum;
   final String updatedAt;
+  final DateTime? updatedAtRaw;
   final String status; // 'Aman' atau 'Minimum'
 
   const _SparepartItem({
@@ -14,7 +16,9 @@ class _SparepartItem {
     required this.name,
     required this.category,
     required this.stock,
+    required this.minimum,
     required this.updatedAt,
+    required this.updatedAtRaw,
     required this.status,
   });
 }
@@ -27,88 +31,96 @@ class DataSparepartPage extends StatefulWidget {
 }
 
 class _DataSparepartPageState extends State<DataSparepartPage> {
+  static const Color _bgCanvas = Color(0xFF090E1A);
+  static const Color _bgSurface = Color(0xFF0A1220);
+  static const Color _bgCard = Color(0xFF101826);
+  static const Color _border = Color(0xFF1E293B);
+  static const Color _accent = Color(0xFFD9232E);
+  static const Color _accentSoft = Color(0xFFD91E2A);
+
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
-  String _statusFilter = 'Terbaru';
+  String _selectedCategory = 'Semua';
+  String _orderFilter = 'Terbaru';
   String _qtyFilter = 'Semua Jumlah';
-  String _sortFilter = 'Semua Status';
+  String _statusFilter = 'Semua Status';
   int _currentPage = 1;
-  static const int _pageSize = 3;
+  static const int _pageSize = 6;
 
-List<_SparepartItem> _items = [];
-bool _isLoading = true;
-String? _error;
+  List<_SparepartItem> _items = [];
+  bool _isLoading = true;
+  String? _error;
 
-@override
-void initState() {
-  super.initState();
-  _loadSpareparts();
-}
+  @override
+  void initState() {
+    super.initState();
+    _loadSpareparts();
+  }
 
-Future<void> _loadSpareparts() async {
-  setState(() {
-    _isLoading = true;
-    _error = null;
-  });
+  Future<void> _loadSpareparts() async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
 
-  try {
-    final data = await ApiService.getSpareparts();
+    try {
+      final data = await ApiService.getSpareparts();
 
-    final items = data.map((sparepart) {
-      final category = sparepart['category'];
-      final inventories = sparepart['inventories'];
+      final items = data.map((sparepart) {
+        final category = sparepart['category'];
+        final inventories = sparepart['inventories'];
 
-      int stock = 0;
-      int minimum = 0;
+        int stock = 0;
+        int minimum = 0;
 
-      if (inventories is List) {
-        for (final inventory in inventories) {
-          if (inventory is Map) {
-            stock += int.tryParse(
-              inventory['quantity']?.toString() ?? '',
-            ) ?? 0;
-
-            minimum += int.tryParse(
-              inventory['minimum_stock']?.toString() ?? '',
-            ) ?? 0;
+        if (inventories is List) {
+          for (final inventory in inventories) {
+            if (inventory is Map) {
+              stock += int.tryParse(inventory['quantity']?.toString() ?? '') ?? 0;
+              minimum +=
+                  int.tryParse(inventory['minimum_stock']?.toString() ?? '') ?? 0;
+            }
           }
         }
-      }
 
-      final updatedAt = DateTime.tryParse(
-        sparepart['updated_at']?.toString() ?? '',
-      );
+        final parsedDate = DateTime.tryParse(
+          sparepart['updated_at']?.toString() ?? '',
+        );
 
-      return _SparepartItem(
-        code: sparepart['part_number']?.toString() ?? '-',
-        name: sparepart['name']?.toString() ?? '-',
-        category: category is Map
-            ? category['name']?.toString() ?? '-'
-            : '-',
-        stock: stock,
-        updatedAt: updatedAt == null
-            ? '-'
-            : '${updatedAt.day}/${updatedAt.month}/${updatedAt.year}',
-        status: stock <= minimum ? 'Minimum' : 'Aman',
-      );
-    }).toList();
+        final categoryName = category is Map
+            ? (category['name']?.toString().trim().isNotEmpty == true
+                ? category['name'].toString().trim()
+                : '-')
+            : '-';
 
-    if (!mounted) return;
+        return _SparepartItem(
+          code: sparepart['part_number']?.toString() ?? '-',
+          name: sparepart['name']?.toString() ?? '-',
+          category: categoryName,
+          stock: stock,
+          minimum: minimum,
+          updatedAtRaw: parsedDate,
+          updatedAt: parsedDate == null
+              ? '-'
+              : '${parsedDate.day}/${parsedDate.month}/${parsedDate.year}',
+          status: stock <= minimum ? 'Minimum' : 'Aman',
+        );
+      }).toList();
 
-    setState(() {
-      _items = items;
-      _isLoading = false;
-      _currentPage = 1;
-    });
-  } catch (e) {
-    if (!mounted) return;
-
-    setState(() {
-      _isLoading = false;
-      _error = e.toString();
-    });
+      if (!mounted) return;
+      setState(() {
+        _items = items;
+        _isLoading = false;
+        _currentPage = 1;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _error = e.toString();
+      });
+    }
   }
-}
 
   @override
   void dispose() {
@@ -126,6 +138,14 @@ Future<void> _loadSpareparts() async {
     return buffer.toString();
   }
 
+  List<String> get _categories {
+    final set = <String>{'Semua'};
+    for (final item in _items) {
+      if (item.category != '-') set.add(item.category);
+    }
+    return set.toList();
+  }
+
   List<_SparepartItem> get _filteredItems {
     final q = _searchQuery.trim().toLowerCase();
     final list = _items.where((item) {
@@ -134,105 +154,286 @@ Future<void> _loadSpareparts() async {
           item.name.toLowerCase().contains(q) ||
           item.category.toLowerCase().contains(q);
 
+      final matchCategory =
+          _selectedCategory == 'Semua' || item.category == _selectedCategory;
+
       final matchQty = _qtyFilter == 'Semua Jumlah' ||
           (_qtyFilter == '> 1000' && item.stock > 1000) ||
           (_qtyFilter == '< 1000' && item.stock < 1000);
 
       final matchStatus =
-          _sortFilter == 'Semua Status' || item.status == _sortFilter;
+          _statusFilter == 'Semua Status' || item.status == _statusFilter;
 
-      return matchQuery && matchQty && matchStatus;
+      return matchQuery && matchCategory && matchQty && matchStatus;
     }).toList();
 
-    if (_statusFilter == 'Lama') {
+    if (_orderFilter == 'Lama') {
       return list.reversed.toList();
     }
     return list;
   }
 
- void _onDrawerTap(String menu) {
-  Navigator.pop(context);
+  bool get _hasActiveFilters =>
+      _searchQuery.trim().isNotEmpty ||
+      _selectedCategory != 'Semua' ||
+      _qtyFilter != 'Semua Jumlah' ||
+      _statusFilter != 'Semua Status' ||
+      _orderFilter != 'Terbaru';
 
-  // Jika sedang berada di halaman Dashboard, tidak perlu pindah lagi
-  if (menu == 'Dashboard') return;
-
-  if (menu == 'Data Sparepart') {
-    Navigator.pushReplacementNamed(context, '/sparepart');
-    return;
+  void _resetFilters() {
+    _searchController.clear();
+    setState(() {
+      _searchQuery = '';
+      _selectedCategory = 'Semua';
+      _qtyFilter = 'Semua Jumlah';
+      _statusFilter = 'Semua Status';
+      _orderFilter = 'Terbaru';
+      _currentPage = 1;
+    });
   }
 
-  if (menu == 'Barang Masuk') {
-    Navigator.pushReplacementNamed(context, '/barang-masuk');
-    return;
-  }
+  void _onDrawerTap(String menu) {
+    Navigator.pop(context);
+    if (menu == 'Data Sparepart') return;
 
-  if (menu == 'Barang Keluar') {
-    Navigator.pushReplacementNamed(context, '/barang-keluar');
-    return;
-  }
+    final routeMap = <String, String>{
+      'Dashboard': '/dashboard',
+      'Barang Masuk': '/barang-masuk',
+      'Barang Keluar': '/barang-keluar',
+    };
 
-  ScaffoldMessenger.of(context).hideCurrentSnackBar();
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-      backgroundColor: const Color(0xFF101826),
-      content: Text(
-        'Menu "$menu" belum diaktifkan.',
-        style: const TextStyle(color: Colors.white),
+    final target = routeMap[menu];
+    if (target != null) {
+      Navigator.pushReplacementNamed(context, target);
+      return;
+    }
+
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: _bgCard,
+        content: Text('Menu "$menu" belum diaktifkan.'),
       ),
-      duration: const Duration(seconds: 2),
-    ),
-  );
-}
+    );
+  }
 
-  void _showItemDialog(String action, _SparepartItem item) {
-    showDialog<void>(
+  void _showItemSheet(String mode, _SparepartItem item) {
+    final isMin = item.status == 'Minimum';
+    showModalBottomSheet<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF101826),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: const BorderSide(color: Color(0xFF1E293B)),
-        ),
-        title: Text(
-          '$action • ${item.code}',
-          style: const TextStyle(color: Colors.white, fontSize: 16),
-        ),
-        content: Column(
+      backgroundColor: _bgCard,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+        side: BorderSide(color: _border),
+      ),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+        child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              item.name,
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 14),
+                decoration: BoxDecoration(
+                  color: _border,
+                  borderRadius: BorderRadius.circular(99),
+                ),
               ),
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '$mode • ${item.code}',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                _statusBadge(item.status, isMin),
+              ],
             ),
             const SizedBox(height: 6),
             Text(
-              'Kategori: ${item.category.replaceAll('\n', ' ')}',
-              style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+              item.name,
+              style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 14),
             ),
-            Text(
-              'Stok saat ini: ${_formatNumber(item.stock)}',
-              style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
-            ),
-            Text(
-              'Update terakhir: ${item.updatedAt}',
-              style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+            const SizedBox(height: 16),
+            _detailRow('Kategori', item.category),
+            _detailRow('Stok Saat Ini', '${_formatNumber(item.stock)} unit'),
+            _detailRow('Minimum Stok', '${_formatNumber(item.minimum)} unit'),
+            _detailRow('Update Terakhir', item.updatedAt),
+            const SizedBox(height: 18),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: _accent,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Tutup'),
+              ),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text(
-              'Tutup',
-              style: TextStyle(color: Color(0xFFEF4444)),
+      ),
+    );
+  }
+
+  Widget _detailRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label, style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13)),
+          Text(
+            value,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ],
       ),
+    );
+  }
+
+  void _openFilterSheet() {
+    String tempOrder = _orderFilter;
+    String tempQty = _qtyFilter;
+    String tempStatus = _statusFilter;
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: _bgCard,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+        side: BorderSide(color: _border),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Filter Katalog Sparepart',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 14),
+              _sheetDropdown(
+                label: 'Urutan',
+                value: tempOrder,
+                options: const ['Terbaru', 'Lama'],
+                onChanged: (v) => setSheetState(() => tempOrder = v!),
+              ),
+              const SizedBox(height: 12),
+              _sheetDropdown(
+                label: 'Jumlah Stok',
+                value: tempQty,
+                options: const ['Semua Jumlah', '> 1000', '< 1000'],
+                onChanged: (v) => setSheetState(() => tempQty = v!),
+              ),
+              const SizedBox(height: 12),
+              _sheetDropdown(
+                label: 'Status Stok',
+                value: tempStatus,
+                options: const ['Semua Status', 'Aman', 'Minimum'],
+                onChanged: (v) => setSheetState(() => tempStatus = v!),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        side: const BorderSide(color: _border),
+                        foregroundColor: const Color(0xFFCBD5E1),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                      ),
+                      onPressed: () {
+                        _resetFilters();
+                        Navigator.pop(ctx);
+                      },
+                      child: const Text('Reset'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: _accent,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                      ),
+                      onPressed: () {
+                        setState(() {
+                          _orderFilter = tempOrder;
+                          _qtyFilter = tempQty;
+                          _statusFilter = tempStatus;
+                          _currentPage = 1;
+                        });
+                        Navigator.pop(ctx);
+                      },
+                      child: const Text('Terapkan'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _sheetDropdown({
+    required String label,
+    required String value,
+    required List<String> options,
+    required ValueChanged<String?> onChanged,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12)),
+        const SizedBox(height: 6),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: _bgSurface,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: _border),
+          ),
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+              value: value,
+              isExpanded: true,
+              dropdownColor: _bgCard,
+              style: const TextStyle(color: Colors.white, fontSize: 13),
+              items: options
+                  .map((o) => DropdownMenuItem(value: o, child: Text(o)))
+                  .toList(),
+              onChanged: onChanged,
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -240,34 +441,47 @@ Future<void> _loadSpareparts() async {
   Widget build(BuildContext context) {
     if (_isLoading) {
       return const Scaffold(
-        backgroundColor: Color(0xFF090E1A),
-        body: Center(
-          child: CircularProgressIndicator(),
-        ),
+        backgroundColor: _bgCanvas,
+        body: Center(child: CircularProgressIndicator(color: _accent)),
       );
     }
 
     if (_error != null) {
       return Scaffold(
-        backgroundColor: const Color(0xFF090E1A),
+        backgroundColor: _bgCanvas,
         body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Gagal mengambil data sparepart',
-                style: const TextStyle(color: Colors.white),
-              ),
-              const SizedBox(height: 12),
-              ElevatedButton(
-                onPressed: _loadSpareparts,
-                child: const Text('Coba Lagi'),
-              ),
-            ],
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.cloud_off_rounded, color: _accent, size: 42),
+                const SizedBox(height: 12),
+                const Text(
+                  'Gagal mengambil data sparepart',
+                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  _error!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+                ),
+                const SizedBox(height: 16),
+                FilledButton(
+                  style: FilledButton.styleFrom(backgroundColor: _accent),
+                  onPressed: _loadSpareparts,
+                  child: const Text('Coba Lagi'),
+                ),
+              ],
+            ),
           ),
         ),
       );
     }
+
+    final safeCount = _items.where((e) => e.status == 'Aman').length;
+    final minCount = _items.where((e) => e.status == 'Minimum').length;
     final filtered = _filteredItems;
     final totalPages = (filtered.length / _pageSize).ceil().clamp(1, 999);
     final safePage = _currentPage.clamp(1, totalPages);
@@ -275,935 +489,581 @@ Future<void> _loadSpareparts() async {
     final pagedItems = filtered.skip(startIdx).take(_pageSize).toList();
 
     return Scaffold(
-      backgroundColor: const Color(0xFF090E1A),
+      backgroundColor: _bgCanvas,
       drawer: _buildNavigationDrawer(),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0C1322),
+        backgroundColor: _bgSurface,
         foregroundColor: Colors.white,
         elevation: 0,
-        titleSpacing: 4,
-        title: Row(
+        title: const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              width: 30,
-              height: 30,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: const Color(0xFFEF4444),
-                borderRadius: BorderRadius.circular(7),
-              ),
-              child: const Text(
-                'PS',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
-                ),
-              ),
+            Text(
+              'Data Sparepart',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
             ),
-            const SizedBox(width: 10),
-            const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'SPAREPART ENTERPRISE',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 0.5,
-                  ),
-                ),
-                Text(
-                  'DEALER MANAGEMENT',
-                  style: TextStyle(
-                    fontSize: 9,
-                    letterSpacing: 0.7,
-                    color: Color(0xFF64748B),
-                  ),
-                ),
-              ],
+            Text(
+              'TVS Sparepart Inventory',
+              style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
             ),
           ],
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh),
-            tooltip: 'Muat ulang data',
-            onPressed: _loadSpareparts,
+            icon: const Icon(Icons.tune_rounded),
+            tooltip: 'Filter',
+            onPressed: _openFilterSheet,
           ),
           IconButton(
             icon: const Icon(Icons.notifications_none_rounded),
             tooltip: 'Notifikasi stok',
             onPressed: () {
-              final totalMinimum = _items
-                  .where((item) => item.status == 'Minimum')
-                  .length;
-
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
-                  backgroundColor: const Color(0xFF101826),
+                  backgroundColor: _bgCard,
                   content: Text(
-                    totalMinimum == 0
+                    minCount == 0
                         ? 'Tidak ada notifikasi stok minimum.'
-                        : '$totalMinimum sparepart mencapai stok minimum.',
-                    style: const TextStyle(color: Colors.white),
+                        : '$minCount sparepart mencapai stok minimum.',
                   ),
                 ),
               );
             },
           ),
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: CircleAvatar(
-              radius: 15,
-              backgroundColor: const Color(0xFFEF4444),
-              child: const Text(
-                'S',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
-                ),
-              ),
-            ),
-          ),
         ],
       ),
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          return SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Data Sparepart',
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  'Kelola seluruh data barang pada sparepart TVS Motor',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Color(0xFF94A3B8),
-                  ),
-                ),
-                const SizedBox(height: 20),
-
-                // 3 Summary Cards
-                _buildSummarySection(constraints.maxWidth),
-                const SizedBox(height: 20),
-
-                // Search & Filter Panel
-                _buildFilterPanel(constraints.maxWidth),
-                const SizedBox(height: 16),
-
-                // Data Table & Pagination Card
-                _buildTableCard(
-                  filtered: filtered,
-                  pagedItems: pagedItems,
-                  safePage: safePage,
-                  totalPages: totalPages,
-                  startIdx: startIdx,
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildNavigationDrawer() {
-    return Drawer(
-      backgroundColor: const Color(0xFF0C1322),
-      child: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+      body: RefreshIndicator(
+        color: _accent,
+        backgroundColor: _bgCard,
+        onRefresh: _loadSpareparts,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
           children: [
-            _drawerSection('OVERVIEW', topPadding: 16),
-            _drawerItem(
-              icon: Icons.grid_view_rounded,
-              title: 'Dashboard',
-              isSelected: false,
+            _buildBentoSummary(
+              total: _items.length,
+              safe: safeCount,
+              minimum: minCount,
             ),
-            _drawerSection('INVENTORY', topPadding: 18),
-            _drawerItem(
-              icon: Icons.inventory_2_outlined,
-              title: 'Data Sparepart',
-              isSelected: true,
-            ),
-            _drawerSection('PERMINTAAN', topPadding: 18),
-            _drawerItem(
-              icon: Icons.move_to_inbox_outlined,
-              title: 'Barang Masuk',
-              isSelected: false,
-            ),
-            _drawerItem(
-              icon: Icons.shopping_cart_outlined,
-              title: 'Barang Keluar',
-              isSelected: false,
-            ),
-            const Spacer(),
-            const Divider(color: Color(0xFF1E293B), height: 1),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
+            const SizedBox(height: 14),
+            _buildSearchField(),
+            const SizedBox(height: 10),
+            _buildCategoryChips(),
+            if (_hasActiveFilters) ...[
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  CircleAvatar(
-                    radius: 16,
-                    backgroundColor: const Color(0xFF1E293B),
-                    child: const Text(
-                      'SA',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                      ),
-                    ),
+                  Text(
+                    '${filtered.length} item cocok dengan filter',
+                    style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
                   ),
-                  const SizedBox(width: 10),
-                  const Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Super Admin',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.white,
-                        ),
-                      ),
-                      Text(
-                        'Administrator',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: Color(0xFF64748B),
-                        ),
-                      ),
-                    ],
+                  TextButton(
+                    onPressed: _resetFilters,
+                    child: const Text(
+                      'Reset filter',
+                      style: TextStyle(color: _accent, fontSize: 12),
+                    ),
                   ),
                 ],
               ),
+            ],
+            const SizedBox(height: 12),
+            if (pagedItems.isEmpty)
+              Container(
+                padding: const EdgeInsets.all(28),
+                decoration: BoxDecoration(
+                  color: _bgCard,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: _border),
+                ),
+                child: const Center(
+                  child: Text(
+                    'Data sparepart tidak ditemukan.',
+                    style: TextStyle(color: Color(0xFF94A3B8)),
+                  ),
+                ),
+              )
+            else
+              ...pagedItems.map(_buildCatalogCard),
+            const SizedBox(height: 14),
+            _buildPaginationFooter(
+              filteredCount: filtered.length,
+              pagedCount: pagedItems.length,
+              startIdx: startIdx,
+              safePage: safePage,
+              totalPages: totalPages,
             ),
-            ListTile(
-              dense: true,
-              leading: const Icon(Icons.logout, color: Color(0xFFEF4444), size: 18),
-              title: const Text(
-                'Logout',
-                style: TextStyle(color: Color(0xFFEF4444), fontSize: 13),
-              ),
-              onTap: () {
-                Navigator.pop(context);
-                Navigator.pushReplacementNamed(context, '/');
-              },
-            ),
-            const SizedBox(height: 8),
           ],
         ),
       ),
     );
   }
 
-  Widget _drawerSection(String text, {double topPadding = 12}) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(16, topPadding, 16, 8),
-      child: Text(
-        text,
-        style: const TextStyle(
-          fontSize: 10,
-          fontWeight: FontWeight.w600,
-          letterSpacing: 1,
-          color: Color(0xFF64748B),
-        ),
-      ),
-    );
-  }
-
-  Widget _drawerItem({
-    required IconData icon,
-    required String title,
-    required bool isSelected,
+  Widget _buildBentoSummary({
+    required int total,
+    required int safe,
+    required int minimum,
   }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-      child: Container(
-        decoration: isSelected
-            ? BoxDecoration(
-                color: const Color(0xFFEF4444),
-                borderRadius: BorderRadius.circular(8),
-              )
-            : null,
-        child: ListTile(
-          dense: true,
-          leading: Icon(
-            icon,
-            color: isSelected ? Colors.white : const Color(0xFF94A3B8),
-            size: 18,
-          ),
-          title: Text(
-            title,
-            style: TextStyle(
-              color: isSelected ? Colors.white : const Color(0xFFCBD5E1),
-              fontSize: 13,
-              fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
-            ),
-          ),
-          onTap: () => _onDrawerTap(title),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSummarySection(double totalWidth) {
-    final isWide = totalWidth >= 900;
-    final cards = [
-      _buildSummaryCard(
-        title: 'Total Sparepart',
-        value: _formatNumber(_items.length),
-        badgeColor: const Color(0xFF10B981),
-        icon: Icons.shopping_bag_outlined,
-        iconColor: const Color(0xFFEF4444),
-        isBgWatermark: true,
-      ),
-      _buildSummaryCard(
-        title: 'Stok Aman',
-        value: _items.where((e) => e.status == 'Aman').length.toString(),
-        icon: Icons.check_circle_outline,
-        iconColor: const Color(0xFF10B981),
-      ),
-      _buildSummaryCard(
-        title: 'Stok Minimum',
-        value: _items.where((e) => e.status == 'Minimum').length.toString(),
-        valueColor: const Color(0xFFEF4444),
-        badgeText: 'Kritis',
-        badgeColor: const Color(0xFFEF4444),
-        icon: Icons.warning_amber_rounded,
-        iconColor: const Color(0xFFEF4444),
-      ),
-    ];
-
-    if (isWide) {
-      return Row(
-        children: [
-          Expanded(child: cards[0]),
-          const SizedBox(width: 16),
-          Expanded(child: cards[1]),
-          const SizedBox(width: 16),
-          Expanded(child: cards[2]),
-        ],
-      );
-    }
-
     return Column(
       children: [
-        cards[0],
-        const SizedBox(height: 12),
-        cards[1],
-        const SizedBox(height: 12),
-        cards[2],
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [Color(0xFF191220), _bgCard],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: _accent.withValues(alpha: 0.45)),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'TOTAL KATALOG SPAREPART',
+                    style: TextStyle(
+                      color: Color(0xFF94A3B8),
+                      fontSize: 11,
+                      letterSpacing: 0.6,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    _formatNumber(total),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 28,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: _accent.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(Icons.inventory_2_rounded, color: _accent, size: 26),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: _bentoMiniCard(
+                label: 'Stok Aman',
+                value: _formatNumber(safe),
+                color: const Color(0xFF10B981),
+                active: _statusFilter == 'Aman',
+                onTap: () => setState(() {
+                  _statusFilter = _statusFilter == 'Aman' ? 'Semua Status' : 'Aman';
+                  _currentPage = 1;
+                }),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _bentoMiniCard(
+                label: 'Stok Minimum',
+                value: _formatNumber(minimum),
+                color: _accentSoft,
+                active: _statusFilter == 'Minimum',
+                onTap: () => setState(() {
+                  _statusFilter =
+                      _statusFilter == 'Minimum' ? 'Semua Status' : 'Minimum';
+                  _currentPage = 1;
+                }),
+              ),
+            ),
+          ],
+        ),
       ],
     );
   }
 
-  Widget _buildSummaryCard({
-    required String title,
+  Widget _bentoMiniCard({
+    required String label,
     required String value,
-    Color valueColor = Colors.white,
-    String? badgeText,
-    Color? badgeColor,
-    required IconData icon,
-    Color iconColor = Colors.white,
-    bool isBgWatermark = false,
+    required Color color,
+    required bool active,
+    required VoidCallback onTap,
   }) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: const Color(0xFF101826),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFF1E293B)),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF0C1322),
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: const Color(0xFF1E293B)),
-                    ),
-                    child: Icon(icon, size: 16, color: iconColor),
-                  ),
-                  if (badgeText != null) ...[
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: badgeColor!.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        badgeText,
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: badgeColor,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              const SizedBox(height: 16),
-              Text(
-                title,
-                style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                value,
-                style: TextStyle(
-                  fontSize: 26,
-                  fontWeight: FontWeight.bold,
-                  color: valueColor,
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: _bgCard,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: active ? color : _border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                CircleAvatar(radius: 4, backgroundColor: color),
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
                 ),
-              ),
-            ],
-          ),
-          if (isBgWatermark)
-            const Opacity(
-              opacity: 0.05,
-              child: Icon(Icons.assignment_outlined,
-                  size: 64, color: Colors.white),
+              ],
             ),
-        ],
+            const SizedBox(height: 8),
+            Text(
+              value,
+              style: TextStyle(
+                color: color,
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildFilterPanel(double totalWidth) {
-    final isWide = totalWidth >= 900;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: const Color(0xFF101826),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFF1E293B)),
-      ),
-      child: isWide
-          ? Row(
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: _buildFilterGroup(
-                    label: 'PENCARIAN',
-                    child: _searchBox(),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  flex: 1,
-                  child: _buildFilterGroup(
-                    label: 'STATUS',
-                    child: _buildDropdown(
-                      value: _statusFilter,
-                      items: const ['Terbaru', 'Lama'],
-                      onChanged: (v) => setState(() {
-                        _statusFilter = v!;
-                        _currentPage = 1;
-                      }),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  flex: 1,
-                  child: _buildFilterGroup(
-                    label: 'JUMLAH BARANG',
-                    child: _buildDropdown(
-                      value: _qtyFilter,
-                      items: const ['Semua Jumlah', '> 1000', '< 1000'],
-                      onChanged: (v) => setState(() {
-                        _qtyFilter = v!;
-                        _currentPage = 1;
-                      }),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  flex: 1,
-                  child: _buildFilterGroup(
-                    label: 'URUTKAN',
-                    child: _buildDropdown(
-                      value: _sortFilter,
-                      items: const ['Semua Status', 'Aman', 'Minimum'],
-                      onChanged: (v) => setState(() {
-                        _sortFilter = v!;
-                        _currentPage = 1;
-                      }),
-                    ),
-                  ),
-                ),
-              ],
-            )
-          : Column(
-              children: [
-                _buildFilterGroup(label: 'PENCARIAN', child: _searchBox()),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildFilterGroup(
-                        label: 'STATUS',
-                        child: _buildDropdown(
-                          value: _statusFilter,
-                          items: const ['Terbaru', 'Lama'],
-                          onChanged: (v) => setState(() {
-                            _statusFilter = v!;
-                            _currentPage = 1;
-                          }),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _buildFilterGroup(
-                        label: 'JUMLAH BARANG',
-                        child: _buildDropdown(
-                          value: _qtyFilter,
-                          items: const ['Semua Jumlah', '> 1000', '< 1000'],
-                          onChanged: (v) => setState(() {
-                            _qtyFilter = v!;
-                            _currentPage = 1;
-                          }),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _buildFilterGroup(
-                        label: 'URUTKAN',
-                        child: _buildDropdown(
-                          value: _sortFilter,
-                          items: const ['Semua Status', 'Aman', 'Minimum'],
-                          onChanged: (v) => setState(() {
-                            _sortFilter = v!;
-                            _currentPage = 1;
-                          }),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-    );
-  }
-
-  Widget _searchBox() {
+  Widget _buildSearchField() {
     return TextField(
       controller: _searchController,
       onChanged: (v) => setState(() {
         _searchQuery = v;
         _currentPage = 1;
       }),
-      style: const TextStyle(fontSize: 13, color: Colors.white),
+      style: const TextStyle(color: Colors.white, fontSize: 13),
       decoration: InputDecoration(
-        hintText: 'Cari kode barang, nama barang, atau kategori...',
-        hintStyle: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-        prefixIcon: const Icon(Icons.search, size: 18, color: Color(0xFF64748B)),
+        hintText: 'Cari kode, nama barang, atau kategori...',
+        hintStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
+        prefixIcon: const Icon(Icons.search, color: Color(0xFF64748B), size: 20),
+        suffixIcon: _searchQuery.isEmpty
+            ? null
+            : IconButton(
+                icon: const Icon(Icons.close, color: Color(0xFF94A3B8), size: 18),
+                onPressed: () {
+                  _searchController.clear();
+                  setState(() {
+                    _searchQuery = '';
+                    _currentPage = 1;
+                  });
+                },
+              ),
         filled: true,
-        fillColor: const Color(0xFF0C1322),
-        contentPadding: const EdgeInsets.symmetric(vertical: 10),
+        fillColor: _bgCard,
+        contentPadding: const EdgeInsets.symmetric(vertical: 12),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(6),
-          borderSide: const BorderSide(color: Color(0xFF1E293B)),
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: _border),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(6),
-          borderSide: const BorderSide(color: Color(0xFFEF4444)),
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: _accent),
         ),
       ),
     );
   }
 
-  Widget _buildTableCard({
-    required List<_SparepartItem> filtered,
-    required List<_SparepartItem> pagedItems,
-    required int safePage,
-    required int totalPages,
-    required int startIdx,
-  }) {
-    final fromItem = filtered.isEmpty ? 0 : startIdx + 1;
-    final toItem = startIdx + pagedItems.length;
+  Widget _buildCategoryChips() {
+    final categories = _categories;
+    return SizedBox(
+      height: 36,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: categories.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (ctx, i) {
+          final cat = categories[i];
+          final selected = cat == _selectedCategory;
+          return ChoiceChip(
+            label: Text(cat),
+            selected: selected,
+            selectedColor: _accent,
+            backgroundColor: _bgCard,
+            side: BorderSide(color: selected ? _accent : _border),
+            labelStyle: TextStyle(
+              color: selected ? Colors.white : const Color(0xFFCBD5E1),
+              fontSize: 12,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+            ),
+            onSelected: (_) => setState(() {
+              _selectedCategory = cat;
+              _currentPage = 1;
+            }),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildCatalogCard(_SparepartItem item) {
+    final isMin = item.status == 'Minimum';
+    final double ratio = item.minimum <= 0
+        ? 1.0
+        : (item.stock / (item.minimum * 2)).clamp(0.0, 1.0);
 
     return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFF101826),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFF1E293B)),
+        color: _bgCard,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isMin ? _accentSoft.withValues(alpha: 0.45) : _border,
+        ),
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: SizedBox(
-              width: 1000,
-              child: Table(
-                columnWidths: const {
-                  0: FlexColumnWidth(1.2),
-                  1: FlexColumnWidth(2.0),
-                  2: FlexColumnWidth(2.2),
-                  3: FlexColumnWidth(1.2),
-                  4: FlexColumnWidth(1.6),
-                  5: FlexColumnWidth(1.2),
-                  6: FlexColumnWidth(1.4),
-                },
-                children: [
-                  TableRow(
-                    decoration: const BoxDecoration(
-                      color: Color(0xFF0C1322),
-                      border: Border(
-                        bottom: BorderSide(color: Color(0xFF1E293B)),
-                      ),
-                    ),
-                    children: [
-                      _tableHeaderCell('KODE'),
-                      _tableHeaderCell('NAMA BARANG'),
-                      _tableHeaderCell('KATEGORI'),
-                      _tableHeaderCell('STOK'),
-                      _tableHeaderCell('UPDATE'),
-                      _tableHeaderCell('STATUS'),
-                      _tableHeaderCell('AKSI', alignment: Alignment.center),
-                    ],
-                  ),
-                  if (pagedItems.isEmpty)
-                    TableRow(
-                      children: List.generate(
-                        7,
-                        (i) => Padding(
-                          padding: const EdgeInsets.all(20),
-                          child: i == 1
-                              ? const Text(
-                                  'Data sparepart tidak ditemukan.',
-                                  style: TextStyle(color: Color(0xFF94A3B8)),
-                                )
-                              : const SizedBox.shrink(),
-                        ),
-                      ),
-                    )
-                  else
-                    ...pagedItems.map((item) {
-                      final isMin = item.status == 'Minimum';
-                      return TableRow(
-                        decoration: const BoxDecoration(
-                          border: Border(
-                            bottom: BorderSide(
-                                color: Color(0xFF1E293B), width: 0.5),
-                          ),
-                        ),
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 14),
-                            child: Text(
-                              item.code,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFFEF4444),
-                              ),
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 14),
-                            child: Text(
-                              item.name,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 14),
-                            child: Text(
-                              item.category,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: Color(0xFF94A3B8),
-                              ),
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 14),
-                            child: Text(
-                              _formatNumber(item.stock),
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 14),
-                            child: Text(
-                              item.updatedAt,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: Color(0xFF94A3B8),
-                              ),
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 14),
-                            child: Align(
-                              alignment: Alignment.centerLeft,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 10, vertical: 4),
-                                decoration: BoxDecoration(
-                                  color: isMin
-                                      ? const Color(0xFFEF4444)
-                                          .withValues(alpha: 0.2)
-                                      : const Color(0xFF10B981)
-                                          .withValues(alpha: 0.2),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Text(
-                                  item.status,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    color: isMin
-                                        ? const Color(0xFFEF4444)
-                                        : const Color(0xFF10B981),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 10),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                _tableActionButton(
-                                  Icons.help_outline,
-                                  onTap: () => _showItemDialog('Detail', item),
-                                ),
-                                const SizedBox(width: 6),
-                                _tableActionButton(
-                                  Icons.calendar_today_outlined,
-                                  onTap: () =>
-                                      _showItemDialog('Riwayat Stok', item),
-                                ),
-                                const SizedBox(width: 6),
-                                _tableActionButton(
-                                  Icons.logout_outlined,
-                                  color: const Color(0xFFEF4444),
-                                  onTap: () =>
-                                      _showItemDialog('Keluar / Mutasi', item),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      );
-                    }),
-                ],
+          Row(
+            children: [
+              Text(
+                item.code,
+                style: const TextStyle(
+                  color: _accent,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: _bgSurface,
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: _border),
+                ),
+                child: Text(
+                  item.category,
+                  style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                ),
+              ),
+              const Spacer(),
+              _statusBadge(item.status, isMin),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            item.name,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Stok: ${_formatNumber(item.stock)}',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              Text(
+                'Update ${item.updatedAt}',
+                style: const TextStyle(color: Color(0xFF64748B), fontSize: 11),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(99),
+            child: LinearProgressIndicator(
+              value: ratio,
+              minHeight: 5,
+              backgroundColor: _bgSurface,
+              valueColor: AlwaysStoppedAnimation<Color>(
+                isMin ? _accentSoft : const Color(0xFF10B981),
               ),
             ),
           ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            decoration: const BoxDecoration(
-              border: Border(top: BorderSide(color: Color(0xFF1E293B))),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Menampilkan $fromItem–$toItem dari ${filtered.length} data sparepart',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: Color(0xFF64748B),
-                  ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _cardActionBtn(
+                  icon: Icons.info_outline_rounded,
+                  label: 'Detail',
+                  onTap: () => _showItemSheet('Detail', item),
                 ),
-                Row(
-                  children: [
-                    _pageButton(
-                      '<',
-                      disabled: safePage <= 1,
-                      onTap: safePage <= 1
-                          ? null
-                          : () => setState(() => _currentPage = safePage - 1),
-                    ),
-                    const SizedBox(width: 4),
-                    ...List.generate(totalPages, (index) {
-                      final p = index + 1;
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 4),
-                        child: _pageButton(
-                          '$p',
-                          active: p == safePage,
-                          onTap: () => setState(() => _currentPage = p),
-                        ),
-                      );
-                    }),
-                    _pageButton(
-                      '>',
-                      disabled: safePage >= totalPages,
-                      onTap: safePage >= totalPages
-                          ? null
-                          : () => setState(() => _currentPage = safePage + 1),
-                    ),
-                  ],
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _cardActionBtn(
+                  icon: Icons.history_rounded,
+                  label: 'Riwayat',
+                  onTap: () => _showItemSheet('Riwayat Stok', item),
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _cardActionBtn(
+                  icon: Icons.swap_horiz_rounded,
+                  label: 'Mutasi',
+                  color: _accentSoft,
+                  onTap: () => _showItemSheet('Keluar / Mutasi', item),
+                ),
+              ),
+            ],
           ),
         ],
       ),
     );
   }
 
-  Widget _buildFilterGroup({required String label, required Widget child}) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 10,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0.8,
-            color: Color(0xFF64748B),
-          ),
-        ),
-        const SizedBox(height: 6),
-        child,
-      ],
-    );
-  }
-
-  Widget _buildDropdown({
-    required String value,
-    required List<String> items,
-    required ValueChanged<String?> onChanged,
-  }) {
+  Widget _statusBadge(String status, bool isMin) {
+    final color = isMin ? _accentSoft : const Color(0xFF10B981);
     return Container(
-      height: 38,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
       decoration: BoxDecoration(
-        color: const Color(0xFF0C1322),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: const Color(0xFF1E293B)),
+        color: color.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(99),
       ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          value: value,
-          isExpanded: true,
-          dropdownColor: const Color(0xFF101826),
-          style: const TextStyle(fontSize: 12, color: Colors.white),
-          items: items
-              .map((e) => DropdownMenuItem(value: e, child: Text(e)))
-              .toList(),
-          onChanged: onChanged,
-        ),
-      ),
-    );
-  }
-
-  Widget _tableHeaderCell(String text,
-      {Alignment alignment = Alignment.centerLeft}) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      alignment: alignment,
       child: Text(
-        text,
-        style: const TextStyle(
-          fontSize: 10,
-          fontWeight: FontWeight.w600,
-          letterSpacing: 0.8,
-          color: Color(0xFF64748B),
-        ),
+        status,
+        style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w700),
       ),
     );
   }
 
-  Widget _tableActionButton(
-    IconData icon, {
-    Color color = const Color(0xFF3B82F6),
+  Widget _cardActionBtn({
+    required IconData icon,
+    required String label,
+    Color color = const Color(0xFFCBD5E1),
     required VoidCallback onTap,
   }) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(6),
+      borderRadius: BorderRadius.circular(8),
       child: Container(
-        width: 28,
-        height: 28,
+        padding: const EdgeInsets.symmetric(vertical: 8),
         decoration: BoxDecoration(
-          color: const Color(0xFF0C1322),
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: const Color(0xFF1E293B)),
+          color: _bgSurface,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: _border),
         ),
-        child: Icon(icon, size: 14, color: color),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 15, color: color),
+            const SizedBox(width: 5),
+            Text(label, style: TextStyle(color: color, fontSize: 12)),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _pageButton(
-    String text, {
-    bool active = false,
-    bool disabled = false,
-    VoidCallback? onTap,
+  Widget _buildPaginationFooter({
+    required int filteredCount,
+    required int pagedCount,
+    required int startIdx,
+    required int safePage,
+    required int totalPages,
   }) {
-    return InkWell(
-      onTap: disabled ? null : onTap,
-      borderRadius: BorderRadius.circular(4),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: active
-              ? const Color(0xFFEF4444)
-              : (disabled ? Colors.transparent : const Color(0xFF0C1322)),
-          borderRadius: BorderRadius.circular(4),
-          border: Border.all(
-            color: active ? const Color(0xFFEF4444) : const Color(0xFF1E293B),
-          ),
+    final from = filteredCount == 0 ? 0 : startIdx + 1;
+    final to = startIdx + pagedCount;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          '$from–$to dari $filteredCount item',
+          style: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
         ),
-        child: Text(
-          text,
+        Row(
+          children: [
+            IconButton.filledTonal(
+              style: IconButton.styleFrom(backgroundColor: _bgCard),
+              onPressed:
+                  safePage <= 1 ? null : () => setState(() => _currentPage = safePage - 1),
+              icon: const Icon(Icons.chevron_left, size: 18),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Text(
+                '$safePage / $totalPages',
+                style: const TextStyle(color: Colors.white, fontSize: 12),
+              ),
+            ),
+            IconButton.filledTonal(
+              style: IconButton.styleFrom(backgroundColor: _bgCard),
+              onPressed: safePage >= totalPages
+                  ? null
+                  : () => setState(() => _currentPage = safePage + 1),
+              icon: const Icon(Icons.chevron_right, size: 18),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildNavigationDrawer() {
+    return Drawer(
+      backgroundColor: _bgSurface,
+      child: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 8, 16, 14),
+              child: Text(
+                'TVS SPAREPART SYSTEM',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.6,
+                ),
+              ),
+            ),
+            _drawerTile(Icons.grid_view_rounded, 'Dashboard', false),
+            _drawerTile(Icons.inventory_2_outlined, 'Data Sparepart', true),
+            _drawerTile(Icons.move_to_inbox_outlined, 'Barang Masuk', false),
+            _drawerTile(Icons.shopping_cart_outlined, 'Barang Keluar', false),
+            const Divider(color: _border, height: 24),
+            ListTile(
+              leading: const Icon(Icons.logout, color: _accentSoft, size: 20),
+              title: const Text('Logout', style: TextStyle(color: _accentSoft)),
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.pushReplacementNamed(context, '/');
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _drawerTile(IconData icon, String title, bool selected) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+      child: ListTile(
+        selected: selected,
+        selectedTileColor: _accent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        leading: Icon(icon, color: selected ? Colors.white : const Color(0xFF94A3B8)),
+        title: Text(
+          title,
           style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-            color: active
-                ? Colors.white
-                : (disabled ? const Color(0xFF334155) : const Color(0xFF94A3B8)),
+            color: selected ? Colors.white : const Color(0xFFCBD5E1),
+            fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
           ),
         ),
+        onTap: () => _onDrawerTap(title),
       ),
     );
   }
