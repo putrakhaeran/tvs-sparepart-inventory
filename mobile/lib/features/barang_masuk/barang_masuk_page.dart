@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-
+import '../dashboard/widgets/tvs_brand_header.dart';
 import '../../services/api.service.dart';
 
 class _InboundItem {
@@ -640,49 +640,7 @@ class _BarangMasukPageState extends State<BarangMasukPage> {
         foregroundColor: Colors.white,
         elevation: 0,
         titleSpacing: 4,
-        title: Row(
-          children: [
-            Container(
-              width: 30,
-              height: 30,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: const Color(0xFFEF4444),
-                borderRadius: BorderRadius.circular(7),
-              ),
-              child: const Text(
-                'PS',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'SPAREPART ENTERPRISE',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 0.5,
-                  ),
-                ),
-                Text(
-                  'DEALER MANAGEMENT',
-                  style: TextStyle(
-                    fontSize: 9,
-                    letterSpacing: 0.7,
-                    color: Color(0xFF64748B),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
+        title: const TvsBrandHeader(),
         actions: [
           Stack(
             alignment: Alignment.center,

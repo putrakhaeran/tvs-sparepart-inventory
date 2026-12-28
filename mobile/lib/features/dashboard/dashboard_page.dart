@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'widgets/stat_card.dart';
+import 'widgets/tvs_brand_header.dart';
 import '../../services/api.service.dart';
 
 class _MetricItem {
@@ -31,90 +32,90 @@ class _DashboardPageState extends State<DashboardPage> {
   String _activeMenu = 'Dashboard';
 
   Map<String, dynamic> _dashboardMetrics = {};
-bool _isLoading = true;
-String? _dashboardError;
+  bool _isLoading = true;
+  String? _dashboardError;
 
-@override
-void initState() {
-  super.initState();
-  _loadDashboard();
-}
-
-Future<void> _loadDashboard() async {
-  setState(() {
-    _isLoading = true;
-    _dashboardError = null;
-  });
-
-  try {
-    final response = await ApiService.getDashboard();
-
-    if (!mounted) return;
-
-    setState(() {
-      _dashboardMetrics = Map<String, dynamic>.from(
-        response['metrics'] ?? {},
-      );
-      _isLoading = false;
-    });
-  } catch (e) {
-    if (!mounted) return;
-
-    setState(() {
-      _isLoading = false;
-      _dashboardError = e.toString();
-    });
+  @override
+  void initState() {
+    super.initState();
+    _loadDashboard();
   }
-}
 
-String _metricValue(String key) {
-  return _dashboardMetrics[key]?.toString() ?? '0';
-}
+  Future<void> _loadDashboard() async {
+    setState(() {
+      _isLoading = true;
+      _dashboardError = null;
+    });
+
+    try {
+      final response = await ApiService.getDashboard();
+
+      if (!mounted) return;
+
+      setState(() {
+        _dashboardMetrics = Map<String, dynamic>.from(
+          response['metrics'] ?? {},
+        );
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _isLoading = false;
+        _dashboardError = e.toString();
+      });
+    }
+  }
+
+  String _metricValue(String key) {
+    return _dashboardMetrics[key]?.toString() ?? '0';
+  }
 
   List<_MetricItem> get _metrics => [
-  _MetricItem(
-    label: 'BARANG MASUK',
-    value: _metricValue('incomingGoodsCount'),
-    subtitle: 'Total penerimaan',
-    icon: Icons.inventory_2_outlined,
-    badgeColor: const Color(0xFF10B981),
-  ),
-  _MetricItem(
-    label: 'BARANG KELUAR',
-    value: _metricValue('outgoingRequestsCount'),
-    subtitle: 'Total pengajuan keluar',
-    icon: Icons.shopping_cart_outlined,
-    badgeColor: const Color(0xFF3B82F6),
-  ),
-  _MetricItem(
-    label: 'PENGAJUAN KELUAR PENDING',
-    value: _metricValue('pendingOutgoingCount'),
-    subtitle: 'Menunggu validasi',
-    icon: Icons.local_shipping_outlined,
-    badgeColor: const Color(0xFFF59E0B),
-  ),
-  _MetricItem(
-    label: 'STOK KRITIS',
-    value: _metricValue('lowStockCount'),
-    subtitle: 'Perlu restock',
-    icon: Icons.warning_amber_rounded,
-    badgeColor: const Color(0xFFEF4444),
-  ),
-  _MetricItem(
-    label: 'TOTAL JENIS SPAREPART',
-    value: _metricValue('totalSparepartTypes'),
-    subtitle: 'Jumlah master sparepart',
-    icon: Icons.category_outlined,
-    badgeColor: const Color(0xFFF43F5E),
-  ),
-  _MetricItem(
-    label: 'TOTAL STOK',
-    value: _metricValue('totalStock'),
-    subtitle: 'Semua sparepart',
-    icon: Icons.all_inbox_outlined,
-    badgeColor: const Color(0xFFEF4444),
-  ),
-];
+        _MetricItem(
+          label: 'BARANG MASUK',
+          value: _metricValue('incomingGoodsCount'),
+          subtitle: 'Total penerimaan',
+          icon: Icons.inventory_2_outlined,
+          badgeColor: const Color(0xFF10B981),
+        ),
+        _MetricItem(
+          label: 'BARANG KELUAR',
+          value: _metricValue('outgoingRequestsCount'),
+          subtitle: 'Total pengajuan keluar',
+          icon: Icons.shopping_cart_outlined,
+          badgeColor: const Color(0xFF3B82F6),
+        ),
+        _MetricItem(
+          label: 'PENGAJUAN KELUAR PENDING',
+          value: _metricValue('pendingOutgoingCount'),
+          subtitle: 'Menunggu validasi',
+          icon: Icons.local_shipping_outlined,
+          badgeColor: const Color(0xFFF59E0B),
+        ),
+        _MetricItem(
+          label: 'STOK KRITIS',
+          value: _metricValue('lowStockCount'),
+          subtitle: 'Perlu restock',
+          icon: Icons.warning_amber_rounded,
+          badgeColor: const Color(0xFFEF4444),
+        ),
+        _MetricItem(
+          label: 'TOTAL JENIS SPAREPART',
+          value: _metricValue('totalSparepartTypes'),
+          subtitle: 'Jumlah master sparepart',
+          icon: Icons.category_outlined,
+          badgeColor: const Color(0xFFF43F5E),
+        ),
+        _MetricItem(
+          label: 'TOTAL STOK',
+          value: _metricValue('totalStock'),
+          subtitle: 'Semua sparepart',
+          icon: Icons.all_inbox_outlined,
+          badgeColor: const Color(0xFFEF4444),
+        ),
+      ];
 
   @override
   void dispose() {
@@ -173,35 +174,36 @@ String _metricValue(String key) {
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
-  return const Scaffold(
-    backgroundColor: Color(0xFF090E1A),
-    body: Center(
-      child: CircularProgressIndicator(),
-    ),
-  );
-}
+      return const Scaffold(
+        backgroundColor: Color(0xFF090E1A),
+        body: Center(
+          child: CircularProgressIndicator(),
+        ),
+      );
+    }
 
-if (_dashboardError != null) {
-  return Scaffold(
-    backgroundColor: const Color(0xFF090E1A),
-    body: Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Text(
-            'Gagal mengambil dashboard Railway',
-            style: TextStyle(color: Colors.white),
+    if (_dashboardError != null) {
+      return Scaffold(
+        backgroundColor: const Color(0xFF090E1A),
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Gagal mengambil dashboard Railway',
+                style: TextStyle(color: Colors.white),
+              ),
+              const SizedBox(height: 12),
+              ElevatedButton(
+                onPressed: _loadDashboard,
+                child: const Text('Coba Lagi'),
+              ),
+            ],
           ),
-          const SizedBox(height: 12),
-          ElevatedButton(
-            onPressed: _loadDashboard,
-            child: const Text('Coba Lagi'),
-          ),
-        ],
-      ),
-    ),
-  );
-}
+        ),
+      );
+    }
+
     final filteredMetrics = _metrics.where((item) {
       final q = _searchQuery.trim().toLowerCase();
       if (q.isEmpty) return true;
@@ -218,57 +220,16 @@ if (_dashboardError != null) {
         foregroundColor: Colors.white,
         elevation: 0,
         titleSpacing: 4,
-        title: Row(
-          children: [
-            Container(
-              width: 30,
-              height: 30,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: const Color(0xFFEF4444),
-                borderRadius: BorderRadius.circular(7),
-              ),
-              child: const Text(
-                'PS',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'SPAREPART ENTERPRISE',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 0.5,
-                  ),
-                ),
-                Text(
-                  'DEALER MANAGEMENT',
-                  style: TextStyle(
-                    fontSize: 9,
-                    letterSpacing: 0.7,
-                    color: Color(0xFF64748B),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
+        title: const TvsBrandHeader(),
         actions: [
           IconButton(
             icon: const Icon(Icons.notifications_none_rounded),
             tooltip: 'Notifikasi pengajuan',
             onPressed: () {
               final pending = int.tryParse(
-                _metricValue('pendingRequestsCount'),
-              ) ?? 0;
+                    _metricValue('pendingRequestsCount'),
+                  ) ??
+                  0;
 
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
@@ -357,7 +318,7 @@ if (_dashboardError != null) {
             ),
             const SizedBox(height: 4),
             const Text(
-              'Monitoring realtime jaringan dealer ProSpare Indonesia',
+              'Monitoring realtime jaringan dealer TVS Motor',
               style: TextStyle(
                 fontSize: 12,
                 color: Color(0xFF94A3B8),
@@ -475,7 +436,11 @@ if (_dashboardError != null) {
             ),
             ListTile(
               dense: true,
-              leading: const Icon(Icons.logout, color: Color(0xFFEF4444), size: 18),
+              leading: const Icon(
+                Icons.logout,
+                color: Color(0xFFEF4444),
+                size: 18,
+              ),
               title: const Text(
                 'Logout',
                 style: TextStyle(color: Color(0xFFEF4444), fontSize: 13),

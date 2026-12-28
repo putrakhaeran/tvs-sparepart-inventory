@@ -715,11 +715,10 @@ class _LoginPageState extends State<LoginPage> {
                             ),
                             children: [
                               TextSpan(
-                                text: 'New to ProSpare? ',
+                                text: 'New to TVS System? ',
                               ),
                               TextSpan(
-                                text:
-                                    'Register your organization',
+                                text: 'Register your organization',
                                 style: TextStyle(
                                   color: Color(0xFF38BDF8),
                                   fontWeight: FontWeight.w600,
